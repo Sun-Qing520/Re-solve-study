@@ -1,4 +1,19 @@
 import type { ErrorType, HintKind, VariantKind } from '../types/question';
+import type { WrongQuestionStatus } from '../types/wrongQuestion';
+
+export const WRONG_QUESTION_STATUS_LABELS: Record<WrongQuestionStatus, string> = {
+  needs_diagnosis: '待定位',
+  needs_practice: '待复训',
+  waiting_review: '待回测',
+  mastered: '已掌握',
+};
+
+export const WRONG_QUESTION_STATUS_DESCRIPTIONS: Record<WrongQuestionStatus, string> = {
+  needs_diagnosis: '已记录错题，还没完成错因自评。',
+  needs_practice: '错因已定位，等待完成原题校正练习。',
+  waiting_review: '当次复训通过，等待后续回测。',
+  mastered: '完成全部延迟回测，视为已掌握。',
+};
 
 export const ERROR_TYPE_LABELS: Record<ErrorType, string> = {
   concept_confusion: '概念混淆',

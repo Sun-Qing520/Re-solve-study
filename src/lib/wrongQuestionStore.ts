@@ -1,0 +1,170 @@
+import { findQuestionById } from '../data/questions';
+import type { ErrorType, OptionId } from '../types/question';
+import type { NewWrongQuestionInput, WrongQuestion } from '../types/wrongQuestion';
+import {
+  canUnlockNextHint,
+  createWrongQuestion,
+  recordAttempt,
+  unlockNextHintLevel,
+  updateDiagnosis,
+  validateNewWrongQuestion,
+} from './reviewFlow';
+import { clearWrongQuestions, loadWrongQuestions, saveWrongQuestions } from './storage';
+import type { WebStorageLike } from './storage';
+
+export interface StoreState {
+  readonly records: readonly WrongQuestion[];
+  /** 本地数据自身的问题（损坏、版本不符等）。 */
+  readonly problem: string | null;
+  /** 最近一次写入本地存储是否失败。 */
+  readonly saveFailed: boolean;
+}
+
+export interface MutationResult {
+  readonly ok: boolean;
+  readonly message: string | null;
+}
+
+export interface AddRecordResult extends MutationResult {
+  readonly record: WrongQuestion | null;
+}
+
+export interface WrongQuestionStore {
+  subscribe(listener: () => void): () => void;
+  getSnapshot(): StoreState;
+  findById(id: string): WrongQuestion | undefined;
+  findByTemplateId(templateId: string): WrongQuestion | undefined;
+  addRecord(input: NewWrongQuestionInput, now?: Date): AddRecordResult;
+  confirmDiagnosis(id: string, errorType: ErrorType, now?: Date): MutationResult;
+  submitAttempt(id: string, selectedOptionId: OptionId, now?: Date): MutationResult;
+  unlockHint(id: string, now?: Date): MutationResult;
+  clearAll(): MutationResult;
+}
+
+const OK: MutationResult = { ok: true, message: null };
+const SAVE_FAILED_MESSAGE =
+  '记录已在当前页面生效，但保存到本地存储失败：浏览器可能禁用了本地存储或空间已满。';
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error && error.message ? error.message : '操作未完成，请重试。';
+}
+
+/**
+ * 错题记录的唯一读写入口：组件只通过这里改动状态，持久化在每次变更后立即执行。
+ */
+export function createWrongQuestionStore(storage?: WebStorageLike | null): WrongQuestionStore {
+  const listeners = new Set<() => void>();
+  let state: StoreState | null = null;
+
+  function ensureLoaded(): StoreState {
+    if (state) {
+      return state;
+    }
+    const loaded = loadWrongQuestions(storage);
+    state = { records: loaded.records, problem: loaded.problem, saveFailed: false };
+    return state;
+  }
+
+  function notify(): void {
+    for (const listener of [...listeners]) {
+      listener();
+    }
+  }
+
+  function persist(records: readonly WrongQuestion[], problem: string | null): MutationResult {
+    const saved = saveWrongQuestions(records, storage);
+    state = { records, problem, saveFailed: !saved };
+    notify();
+    return { ok: saved, message: saved ? null : SAVE_FAILED_MESSAGE };
+  }
+
+  function replaceRecord(
+    id: string,
+    mutate: (record: WrongQuestion) => WrongQuestion,
+  ): MutationResult {
+    const current = ensureLoaded();
+    if (!current.records.some((record) => record.id === id)) {
+      return { ok: false, message: '找不到这条错题记录，请返回错题本刷新。' };
+    }
+    const next: WrongQuestion[] = [];
+    for (const record of current.records) {
+      if (record.id !== id) {
+        next.push(record);
+        continue;
+      }
+      try {
+        next.push(mutate(record));
+      } catch (error) {
+        return { ok: false, message: errorMessage(error) };
+      }
+    }
+    return persist(next, current.problem);
+  }
+
+  return {
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+
+    getSnapshot() {
+      return ensureLoaded();
+    },
+
+    findById(id) {
+      return ensureLoaded().records.find((record) => record.id === id);
+    },
+
+    findByTemplateId(templateId) {
+      return ensureLoaded().records.find((record) => record.templateId === templateId);
+    },
+
+    addRecord(input, now = new Date()) {
+      const current = ensureLoaded();
+      const template = findQuestionById(input.templateId);
+      const problems = validateNewWrongQuestion(input, template);
+      if (problems.length > 0) {
+        return { ok: false, message: problems.join('；'), record: null };
+      }
+      const record = createWrongQuestion(input, template, now);
+      const outcome = persist([...current.records, record], current.problem);
+      return { ...outcome, record };
+    },
+
+    confirmDiagnosis(id, errorType, now = new Date()) {
+      return replaceRecord(id, (record) => updateDiagnosis(record, errorType, now));
+    },
+
+    submitAttempt(id, selectedOptionId, now = new Date()) {
+      return replaceRecord(id, (record) => recordAttempt(record, selectedOptionId, now));
+    },
+
+    unlockHint(id, now = new Date()) {
+      const record = ensureLoaded().records.find((item) => item.id === id);
+      if (!record) {
+        return { ok: false, message: '找不到这条错题记录，请返回错题本刷新。' };
+      }
+      if (!canUnlockNextHint(record)) {
+        return OK;
+      }
+      return replaceRecord(id, (item) => unlockNextHintLevel(item, now));
+    },
+
+    clearAll() {
+      const cleared = clearWrongQuestions(storage);
+      state = { records: [], problem: null, saveFailed: !cleared };
+      notify();
+      return {
+        ok: cleared,
+        message: cleared
+          ? null
+          : '已清空当前页面的记录，但浏览器本地存储无法访问，可能仍残留旧数据。',
+      };
+    },
+  };
+}
+
+/** 应用运行时使用的默认 store，读写浏览器 localStorage。 */
+export const wrongQuestionStore = createWrongQuestionStore();

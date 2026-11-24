@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AppNav } from './components/AppNav';
 import { BankPage } from './pages/BankPage';
+import { PracticePage } from './pages/PracticePage';
 import { RecordsPage } from './pages/RecordsPage';
 import { TodayPage } from './pages/TodayPage';
 import { WrongBookPage } from './pages/WrongBookPage';
@@ -23,6 +24,7 @@ export function App() {
           <Route path="/" element={<TodayPage />} />
           <Route path="/bank" element={<BankPage />} />
           <Route path="/wrong" element={<WrongBookPage />} />
+          <Route path="/practice/:recordId" element={<PracticePage />} />
           <Route path="/records" element={<RecordsPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

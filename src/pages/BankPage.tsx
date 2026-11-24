@@ -2,18 +2,27 @@ import { useState } from 'react';
 import { DemoBadge } from '../components/DemoBadge';
 import { MathText } from '../components/MathText';
 import { QuestionCard } from '../components/QuestionCard';
-import { QUESTION_BANK_NOTICE, type PhysicsModule } from '../types/question';
+import { RecordWrongDialog } from '../components/RecordWrongDialog';
+import { QUESTION_BANK_NOTICE, type PhysicsModule, type QuestionTemplate } from '../types/question';
 import { useQuestionBank } from '../hooks/useQuestionBank';
+import { useWrongQuestions } from '../hooks/useWrongQuestions';
 
 type ModuleFilter = PhysicsModule | '全部';
 
 export function BankPage() {
   const { bank, total, moduleCounts } = useQuestionBank();
+  const { records } = useWrongQuestions();
   const [filter, setFilter] = useState<ModuleFilter>('全部');
   const [openId, setOpenId] = useState<string | null>(null);
+  const [recordQuestion, setRecordQuestion] = useState<QuestionTemplate | null>(null);
+  const [recordOpen, setRecordOpen] = useState(false);
 
   const filters: readonly ModuleFilter[] = ['全部', ...moduleCounts.map((entry) => entry.module)];
   const visible = bank.filter((question) => filter === '全部' || question.module === filter);
+  const recordedCounts = new Map<string, number>();
+  for (const record of records) {
+    recordedCounts.set(record.templateId, (recordedCounts.get(record.templateId) ?? 0) + 1);
+  }
 
   return (
     <div className="space-y-4">
@@ -23,7 +32,7 @@ export function BankPage() {
           <DemoBadge />
         </div>
         <p className="mt-1 text-sm text-slate-600">
-          共 {total} 道高考物理单选模型题，点击任意题目查看题干与选项。
+          共 {total} 道高考物理单选模型题，点击任意题目查看题干与选项，并从详情记录「我曾做错这道题」。
         </p>
         <p className="mt-1 text-xs leading-5 text-slate-500">
           约定：<MathText text={QUESTION_BANK_NOTICE} />
@@ -70,13 +79,27 @@ export function BankPage() {
               question={question}
               isOpen={openId === question.id}
               onToggle={() => setOpenId(openId === question.id ? null : question.id)}
+              recordedCount={recordedCounts.get(question.id) ?? 0}
+              onRecordWrong={(target) => {
+                setRecordQuestion(target);
+                setRecordOpen(true);
+              }}
             />
           </li>
         ))}
       </ul>
 
+      {recordQuestion ? (
+        <RecordWrongDialog
+          question={recordQuestion}
+          open={recordOpen}
+          onClose={() => setRecordOpen(false)}
+        />
+      ) : null}
+
       <p className="text-xs leading-5 text-slate-500">
-        说明：题库内容为演示数据，题目、答案与解析来自项目内文档；变式生成与复训流程在后续阶段实现。
+        说明：题库内容为演示数据，题目、答案与解析来自项目内文档；参数化变式生成与 1、3、7
+        天延迟回测在后续阶段实现。
       </p>
     </div>
   );

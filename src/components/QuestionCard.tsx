@@ -7,9 +7,17 @@ interface QuestionCardProps {
   readonly question: QuestionTemplate;
   readonly isOpen: boolean;
   readonly onToggle: () => void;
+  readonly recordedCount: number;
+  readonly onRecordWrong: (question: QuestionTemplate) => void;
 }
 
-export function QuestionCard({ question, isOpen, onToggle }: QuestionCardProps) {
+export function QuestionCard({
+  question,
+  isOpen,
+  onToggle,
+  recordedCount,
+  onRecordWrong,
+}: QuestionCardProps) {
   const panelId = useId();
   const correctOptionText =
     question.options.find((option) => option.id === question.correctOptionId)?.text ?? '';
@@ -27,6 +35,11 @@ export function QuestionCard({ question, isOpen, onToggle }: QuestionCardProps) 
           <span className="shrink-0 font-mono text-xs text-slate-500">{question.id}</span>
           <span className="flex-1 text-sm font-medium text-slate-900">{question.title}</span>
           <span className="shrink-0 text-xs text-slate-500">{question.module}</span>
+          {recordedCount > 0 ? (
+            <span className="shrink-0 rounded bg-emerald-50 px-1.5 py-0.5 text-xs text-emerald-800">
+              已录 {recordedCount}
+            </span>
+          ) : null}
           <span className="shrink-0 text-xs text-slate-500">{isOpen ? '收起' : '展开'}</span>
         </button>
       </h3>
@@ -54,6 +67,17 @@ export function QuestionCard({ question, isOpen, onToggle }: QuestionCardProps) 
               </li>
             ))}
           </ol>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => onRecordWrong(question)}
+              className="min-h-[44px] rounded-md border border-slate-800 bg-slate-800 px-3 text-sm font-medium text-white hover:bg-slate-700"
+            >
+              我曾做错这道题
+            </button>
+            <p className="text-xs text-slate-500">记录后进入「待定位」，再完成错因自评与复训。</p>
+          </div>
 
           <dl className="grid gap-2 text-sm sm:grid-cols-[6rem_1fr]">
             <dt className="text-xs text-slate-500">错因类型</dt>
