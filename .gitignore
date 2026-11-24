@@ -1,0 +1,37 @@
+# 依赖与构建产物
+node_modules/
+dist/
+*.tsbuildinfo
+
+# 本地环境变量与密钥（首版不接后端，预先挡住后续误提交）
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*_rsa
+id_rsa
+id_ed25519
+.netrc
+
+# 日志与测试缓存
+*.log
+npm-debug.log*
+yarn-error.log*
+coverage/
+.vite/
+
+# 编辑器与工具本地文件
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.example.json
+.idea/
+*.swp
+*.swo
+*~
+
+# 操作系统临时文件
+.DS_Store
+Thumbs.db
+desktop.ini
+$RECYCLE.BIN/

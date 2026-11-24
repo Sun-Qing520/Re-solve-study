@@ -1,0 +1,183 @@
+import type { QuestionTemplate } from '../../types/question';
+
+/** 电磁学模块种子题 T08—T11，内容与 docs/physics_seed_questions.md 保持一致。 */
+export const electromagneticsQuestions: readonly QuestionTemplate[] = [
+  {
+    id: 'T08',
+    module: '电磁学',
+    knowledgePoint: '电场力做功、电势能、电势',
+    title: '负电荷：电势与电势能不要混为一谈',
+    stem: '一个负电荷从 A 点移动到 B 点，电场力做正功。下列判断正确的是：',
+    options: [
+      { id: 'A', text: '电势能增大，A 点电势高于 B 点' },
+      { id: 'B', text: '电势能减小，A 点电势低于 B 点' },
+      { id: 'C', text: '电势能减小，A 点电势高于 B 点' },
+      { id: 'D', text: '电势能不变，两点电势相等' },
+    ],
+    correctOptionId: 'B',
+    typicalWrongOptionId: 'C',
+    typicalErrorNote: '知道电场力做正功时电势能减小，但把正电荷的电势变化结论直接套到负电荷上。',
+    errorTypes: ['concept_confusion', 'direction_sign'],
+    hints: [
+      {
+        level: 1,
+        kind: 'concept',
+        text: '电场力做功与电势能变化的关系不区分电荷正负，但电势关系必须考虑电荷符号。',
+      },
+      {
+        level: 2,
+        kind: 'process',
+        text: '先判断电势能增减，再使用 $W_{AB}=q(\\varphi_A-\\varphi_B)$ 判断电势高低。',
+      },
+      {
+        level: 3,
+        kind: 'formula',
+        text: '$W_{AB}=-\\Delta E_p=q(\\varphi_A-\\varphi_B)$；本题 $W_{AB}>0$ 且 $q<0$。',
+      },
+    ],
+    solutionSteps: [
+      '电场力做正功，所以电荷的电势能减小。',
+      '电场力做功满足 $W_{AB}=q(\\varphi_A-\\varphi_B)$。',
+      '本题 $W_{AB}>0$、$q<0$，因此 $\\varphi_A-\\varphi_B<0$。',
+      '即 A 点电势低于 B 点，所以选 B。',
+    ],
+    variantKind: 'condition_combination',
+    variantConstraints: [
+      '可使用“电荷正负 × 电场力做功正负”的条件组合。',
+      '每组变式必须重新推导电势能增减和两点电势高低。',
+      '如选项表述存在歧义或无法保证唯一答案，应丢弃该组合，不得强行生成。',
+    ],
+  },
+  {
+    id: 'T09',
+    module: '电磁学',
+    knowledgePoint: '平行板电容器、电容、电压、电荷量、电场强度',
+    title: '电容器动态分析：先确认什么量不变',
+    stem: '平行板电容器始终与电源连接。忽略边缘效应，增大两极板间距离时，下列判断正确的是：',
+    options: [
+      { id: 'A', text: '电容增大，电荷量增大' },
+      { id: 'B', text: '电容减小，电荷量减小，板间电场强度减小' },
+      { id: 'C', text: '电压不变，板间电场强度不变' },
+      { id: 'D', text: '电荷量不变，板间电场强度不变' },
+    ],
+    correctOptionId: 'B',
+    typicalWrongOptionId: 'C',
+    typicalErrorNote: '知道与电源连接时电压不变，却忽略板间距离变化对电场强度的影响。',
+    errorTypes: ['law_condition', 'concept_confusion'],
+    hints: [
+      { level: 1, kind: 'concept', text: '先判断电容器是与电源保持连接，还是充电后断开电源。' },
+      {
+        level: 2,
+        kind: 'process',
+        text: '本题电压 $U$ 不变，依次分析 $C$、$Q$、$E$ 如何随板间距离变化。',
+      },
+      {
+        level: 3,
+        kind: 'formula',
+        text: '$C=\\varepsilon_rS/(4\\pi kd)$，$Q=CU$，匀强电场中 $E=U/d$。',
+      },
+    ],
+    solutionSteps: [
+      '电容器始终与电源连接，因此极板间电压 $U$ 不变。',
+      '平行板电容器电容 $C=\\frac{\\varepsilon_rS}{4\\pi kd}$，板间距离 $d$ 增大，所以电容 $C$ 减小。',
+      '由 $Q=CU$，在 $U$ 不变时，电荷量 $Q$ 随电容减小而减小。',
+      '忽略边缘效应，板间电场强度 $E=\\frac{U}{d}$，因此电场强度减小。',
+      '所以选 B。',
+    ],
+    variantKind: 'condition_combination',
+    variantConstraints: [
+      '变式首先明确“与电源保持连接”或“充电后断开电源”的条件。',
+      '与电源连接时以电压不变为分析起点；断开电源且忽略漏电时以电荷量不变为分析起点。',
+      '必须同步检查电容、电荷量、电压和电场强度的关系，避免把两种条件的结论混用。',
+    ],
+  },
+  {
+    id: 'T10',
+    module: '电磁学',
+    knowledgePoint: '闭合电路欧姆定律、路端电压、电源内阻',
+    title: '闭合电路：电流与路端电压的变化',
+    stem: '电源电动势为 $12\\,\\mathrm{V}$，内阻为 $1\\,\\Omega$，外电路只有定值电阻 $R$。当 $R$ 从 $3\\,\\Omega$ 调为 $5\\,\\Omega$ 时，总电流 $I$ 与路端电压 $U$ 的变化为：',
+    options: [
+      { id: 'A', text: '$I:3\\,\\mathrm{A}\\to2\\,\\mathrm{A}$，$U:9\\,\\mathrm{V}\\to10\\,\\mathrm{V}$' },
+      { id: 'B', text: '$I:3\\,\\mathrm{A}\\to2\\,\\mathrm{A}$，$U:9\\,\\mathrm{V}\\to8\\,\\mathrm{V}$' },
+      { id: 'C', text: '$I:2\\,\\mathrm{A}\\to3\\,\\mathrm{A}$，$U:10\\,\\mathrm{V}\\to9\\,\\mathrm{V}$' },
+      { id: 'D', text: '$I:3\\,\\mathrm{A}\\to2\\,\\mathrm{A}$，$U:9\\,\\mathrm{V}\\to6\\,\\mathrm{V}$' },
+    ],
+    correctOptionId: 'A',
+    typicalWrongOptionId: 'B',
+    typicalErrorNote: '知道外电阻增大时总电流减小，却误认为路端电压也一定减小。',
+    errorTypes: ['concept_confusion', 'calculation'],
+    hints: [
+      {
+        level: 1,
+        kind: 'concept',
+        text: '总电流和路端电压要分别分析，不能认为二者始终同步变化。',
+      },
+      {
+        level: 2,
+        kind: 'process',
+        text: '分别计算外电阻调整前后的总电流，再用 $U=E-Ir$ 求路端电压。',
+      },
+      { level: 3, kind: 'formula', text: '$I=E/(R+r)$，$U=E-Ir=IR$。' },
+    ],
+    solutionSteps: [
+      '闭合电路欧姆定律 $I=\\frac{E}{R+r}$。',
+      '当 $R=3\\,\\Omega$ 时，$I_1=\\frac{12}{3+1}=3\\,\\mathrm{A}$，$U_1=E-I_1r=12-3\\times1=9\\,\\mathrm{V}$。',
+      '当 $R=5\\,\\Omega$ 时，$I_2=\\frac{12}{5+1}=2\\,\\mathrm{A}$，$U_2=E-I_2r=12-2\\times1=10\\,\\mathrm{V}$。',
+      '所以选 A。',
+    ],
+    variantKind: 'numeric_parameterized',
+    variantConstraints: [
+      '电动势、内阻和外电阻必须为正。',
+      '分别计算两种外电阻下的总电流与路端电压。',
+      '外电阻变化方向与选项文字必须一致，避免把“调大”和“调小”写反。',
+    ],
+  },
+  {
+    id: 'T11',
+    module: '电磁学',
+    knowledgePoint: '动生电动势、闭合电路欧姆定律、安培力、楞次定律',
+    title: '导体棒切割磁感线：感应与阻碍',
+    stem: '平行金属导轨间距为 $0.4\\,\\mathrm{m}$，处于磁感应强度为 $0.5\\,\\mathrm{T}$ 的匀强磁场中，磁场方向垂直导轨平面。导体棒垂直导轨以 $5\\,\\mathrm{m/s}$ 的速度滑动，并与导轨构成闭合回路。回路总电阻为 $1\\,\\Omega$。感应电动势、感应电流大小及导体棒所受安培力方向为：',
+    options: [
+      { id: 'A', text: '$1\\,\\mathrm{V}$，$1\\,\\mathrm{A}$，与运动方向相反' },
+      { id: 'B', text: '$1\\,\\mathrm{V}$，$1\\,\\mathrm{A}$，与运动方向相同' },
+      { id: 'C', text: '$10\\,\\mathrm{V}$，$10\\,\\mathrm{A}$，与运动方向相反' },
+      { id: 'D', text: '$0.5\\,\\mathrm{V}$，$0.5\\,\\mathrm{A}$，与运动方向相同' },
+    ],
+    correctOptionId: 'A',
+    typicalWrongOptionId: 'B',
+    typicalErrorNote: '数值计算正确，但把安培力对相对运动的阻碍作用误认为推动作用。',
+    errorTypes: ['direction_sign', 'calculation'],
+    hints: [
+      {
+        level: 1,
+        kind: 'concept',
+        text: '先计算动生电动势，再根据闭合回路求电流，最后判断安培力作用。',
+      },
+      {
+        level: 2,
+        kind: 'process',
+        text: '安培力阻碍导体棒与磁场之间的相对运动，不是帮助导体棒继续运动。',
+      },
+      {
+        level: 3,
+        kind: 'formula',
+        text: '$\\mathcal{E}=BLv$，$I=\\mathcal{E}/R$，安培力大小可用 $F=BIL$。',
+      },
+    ],
+    solutionSteps: [
+      '导体棒产生的动生电动势 $\\mathcal{E}=BLv=0.5\\times0.4\\times5=1\\,\\mathrm{V}$。',
+      '感应电流 $I=\\frac{\\mathcal{E}}{R}=\\frac{1}{1}=1\\,\\mathrm{A}$。',
+      '由楞次定律，安培力阻碍导体棒与磁场之间的相对运动，因此与导体棒运动方向相反。',
+      '所以选 A。',
+    ],
+    variantKind: 'numeric_parameterized',
+    variantConstraints: [
+      '保持磁场垂直导轨平面、导体棒垂直导轨且构成闭合回路。',
+      '磁感应强度、导轨间距、速度和回路总电阻必须为正。',
+      '同步重算电动势和电流，选项中的数量级与单位必须一致。',
+      '安培力方向应与导体棒运动方向相反，不因数值变化而改变。',
+    ],
+  },
+];

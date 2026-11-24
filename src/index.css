@@ -1,0 +1,33 @@
+@import 'tailwindcss';
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-slate-50 text-slate-900 antialiased;
+    font-family:
+      system-ui,
+      -apple-system,
+      'Segoe UI',
+      'PingFang SC',
+      'Microsoft YaHei',
+      sans-serif;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-sky-700;
+  }
+}
+
+@layer components {
+  /* 公式在窄屏下内部滚动，避免整页出现横向滚动条 */
+  .math-block {
+    @apply my-2 overflow-x-auto;
+  }
+
+  .math-block .katex-display {
+    @apply m-0 text-left;
+  }
+}
