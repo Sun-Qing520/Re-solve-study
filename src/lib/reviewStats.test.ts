@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import type { WrongQuestion } from '../types/wrongQuestion';
+import type { AttemptKind, WrongQuestion } from '../types/wrongQuestion';
 import {
   countByStatus,
   emptyStatusCounts,
   filterRecords,
+  formatReviewPassRate,
   pendingActionCount,
+  recentAttemptEntries,
+  reviewPassRate,
+  snapshotRecords,
   sortByUpdatedDesc,
+  summarizeAttemptKinds,
   summarizeAttempts,
 } from './reviewStats';
 
@@ -35,8 +40,8 @@ const PRACTICE = record({
   templateId: 'T03',
   updatedAt: '2026-11-24T09:00:00.000Z',
   attempts: [
-    { id: 'a1', selectedOptionId: 'A', isCorrect: false, hintLevelUsed: 0, answeredAt: '2026-11-24T09:00:00.000Z' },
-    { id: 'a2', selectedOptionId: 'C', isCorrect: false, hintLevelUsed: 1, answeredAt: '2026-11-24T09:01:00.000Z' },
+    { id: 'a1', selectedOptionId: 'A', isCorrect: false, kind: 'practice', hintLevelUsed: 0, answeredAt: '2026-11-24T09:00:00.000Z' },
+    { id: 'a2', selectedOptionId: 'C', isCorrect: false, kind: 'practice', hintLevelUsed: 1, answeredAt: '2026-11-24T09:01:00.000Z' },
   ],
 });
 const WAITING = record({
@@ -45,7 +50,7 @@ const WAITING = record({
   templateId: 'T08',
   updatedAt: '2026-11-24T10:00:00.000Z',
   attempts: [
-    { id: 'a3', selectedOptionId: 'B', isCorrect: true, hintLevelUsed: 0, answeredAt: '2026-11-24T10:00:00.000Z' },
+    { id: 'a3', selectedOptionId: 'B', isCorrect: true, kind: 'practice', hintLevelUsed: 0, answeredAt: '2026-11-24T10:00:00.000Z' },
   ],
 });
 
@@ -84,5 +89,161 @@ describe('reviewStats', () => {
     const source = [DIAGNOSIS, PRACTICE];
     sortByUpdatedDesc(source);
     expect(source.map((item) => item.id)).toEqual(['wq-1', 'wq-2']);
+  });
+});
+
+const NOW = new Date(2026, 10, 24, 12, 0, 0);
+
+function hoursFromBase(hours: number): string {
+  return new Date(NOW.getTime() + hours * 3_600_000).toISOString();
+}
+
+function attempt(
+  id: string,
+  kind: AttemptKind,
+  isCorrect: boolean,
+  answeredAt: string,
+): WrongQuestion['attempts'][number] {
+  return {
+    id,
+    selectedOptionId: isCorrect ? 'B' : 'A',
+    isCorrect,
+    kind,
+    hintLevelUsed: 0,
+    answeredAt,
+  };
+}
+
+const MIXED = record({
+  id: 'wq-mixed',
+  status: 'waiting_review',
+  dueAt: hoursFromBase(6),
+  recurrenceCount: 1,
+  attempts: [
+    attempt('m1', 'practice', false, hoursFromBase(-30)),
+    attempt('m2', 'practice', true, hoursFromBase(-29)),
+    attempt('m3', 'review', true, hoursFromBase(-5)),
+    attempt('m4', 'review', false, hoursFromBase(-4)),
+  ],
+});
+const MASTERED = record({
+  id: 'wq-mastered',
+  status: 'mastered',
+  templateId: 'T11',
+  dueAt: null,
+  recurrenceCount: 2,
+  attempts: [
+    attempt('s1', 'practice', true, hoursFromBase(-60)),
+    attempt('s2', 'review', true, hoursFromBase(-50)),
+    attempt('s3', 'review', true, hoursFromBase(-40)),
+  ],
+});
+const OVERDUE = record({
+  id: 'wq-overdue',
+  status: 'waiting_review',
+  templateId: 'T05',
+  dueAt: hoursFromBase(-26),
+  attempts: [attempt('o1', 'practice', true, hoursFromBase(-50))],
+});
+const DUE_TODAY = record({
+  id: 'wq-due-today',
+  status: 'waiting_review',
+  templateId: 'T03',
+  dueAt: hoursFromBase(-2),
+  attempts: [attempt('d1', 'practice', true, hoursFromBase(-30))],
+});
+const POOL = [MIXED, MASTERED, OVERDUE, DUE_TODAY, DIAGNOSIS, PRACTICE];
+
+describe('阶段 3 统计口径', () => {
+  it('按类型汇总复训与回测次数', () => {
+    expect(summarizeAttemptKinds([MIXED, MASTERED])).toEqual({
+      practiceTotal: 3,
+      practiceCorrect: 2,
+      reviewTotal: 4,
+      reviewCorrect: 3,
+      recurrenceTotal: 3,
+    });
+  });
+
+  it('空数据的全零汇总不会误报为有回测', () => {
+    expect(summarizeAttemptKinds([])).toEqual({
+      practiceTotal: 0,
+      practiceCorrect: 0,
+      reviewTotal: 0,
+      reviewCorrect: 0,
+      recurrenceTotal: 0,
+    });
+    expect(reviewPassRate([])).toBeNull();
+  });
+
+  it('回测通过率只统计 review 类型尝试', () => {
+    expect(reviewPassRate([MIXED])).toBe(0.5);
+    expect(reviewPassRate([MIXED, MASTERED])).toBeCloseTo(3 / 4);
+  });
+
+  it('没有回测记录时通过率文案为「暂无回测」而不是 0%', () => {
+    expect(reviewPassRate([DIAGNOSIS, PRACTICE, WAITING])).toBeNull();
+    expect(formatReviewPassRate([DIAGNOSIS, PRACTICE, WAITING])).toBe('暂无回测');
+  });
+
+  it('有回测记录时文案带上答对与总次数', () => {
+    expect(formatReviewPassRate([MIXED])).toBe('50%（1 次对 / 共 2 次）');
+    expect(formatReviewPassRate([MASTERED])).toBe('100%（2 次对 / 共 2 次）');
+  });
+
+  it('已掌握可作为筛选项', () => {
+    expect(filterRecords(POOL, 'mastered').map((item) => item.id)).toEqual(['wq-mastered']);
+    expect(filterRecords(POOL, 'all')).toHaveLength(POOL.length);
+  });
+
+  it('快照的状态计数与 countByStatus 完全一致', () => {
+    const snapshot = snapshotRecords(POOL, NOW);
+    expect(snapshot.counts).toEqual(countByStatus(POOL));
+    expect(snapshot.counts).toMatchObject({ mastered: 1, waiting_review: 3 });
+  });
+
+  it('快照区分今日到期、逾期与未到期', () => {
+    const snapshot = snapshotRecords(POOL, NOW);
+    expect(snapshot.due.overdue.map((item) => item.id)).toEqual(['wq-overdue']);
+    expect(snapshot.due.dueToday.map((item) => item.id)).toEqual(['wq-due-today']);
+    expect(snapshot.due.upcoming.map((item) => item.id)).toEqual(['wq-mixed']);
+    expect(snapshot.due.actionable.map((item) => item.id)).toEqual(['wq-overdue', 'wq-due-today']);
+  });
+
+  it('快照汇总复训与回测次数及通过率', () => {
+    const snapshot = snapshotRecords([DIAGNOSIS, PRACTICE], NOW);
+    expect(snapshot.attempts.practiceTotal).toBe(2);
+    expect(snapshot.attempts.reviewTotal).toBe(0);
+    expect(snapshot.passRate).toBeNull();
+    expect(snapshot.recurrenceTotal).toBe(0);
+  });
+
+  it('每道题取最近一次尝试并按时间倒序', () => {
+    const entries = recentAttemptEntries([MIXED, MASTERED, OVERDUE, DIAGNOSIS]);
+    expect(entries.map((entry) => [entry.record.id, entry.attempt.id])).toEqual([
+      ['wq-mixed', 'm4'],
+      ['wq-mastered', 's3'],
+      ['wq-overdue', 'o1'],
+    ]);
+    expect(entries[0]?.attempt.kind).toBe('review');
+  });
+
+  it('最近尝试列表可以限制条数', () => {
+    const pool = [MIXED, DUE_TODAY, OVERDUE];
+    expect(recentAttemptEntries(pool, 2).map((entry) => entry.record.id)).toEqual([
+      'wq-mixed',
+      'wq-due-today',
+    ]);
+    expect(recentAttemptEntries(pool)).toHaveLength(3);
+  });
+
+  it('尝试时间不可解析时按记录更新时间兜底', () => {
+    const broken = record({
+      id: 'wq-broken-time',
+      attempts: [attempt('b1', 'practice', true, 'not-a-date')],
+      updatedAt: hoursFromBase(-1),
+    });
+    const entries = recentAttemptEntries([broken, OVERDUE]);
+    expect(entries.map((entry) => entry.record.id)).toEqual(['wq-broken-time', 'wq-overdue']);
   });
 });

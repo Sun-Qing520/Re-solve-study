@@ -1,3 +1,4 @@
+import { createDemoRecords } from '../data/demoRecords';
 import { findQuestionById } from '../data/questions';
 import type { ErrorType, OptionId } from '../types/question';
 import type { NewWrongQuestionInput, WrongQuestion } from '../types/wrongQuestion';
@@ -5,6 +6,7 @@ import {
   canUnlockNextHint,
   createWrongQuestion,
   recordAttempt,
+  recordReviewAttempt,
   unlockNextHintLevel,
   updateDiagnosis,
   validateNewWrongQuestion,
@@ -37,7 +39,9 @@ export interface WrongQuestionStore {
   addRecord(input: NewWrongQuestionInput, now?: Date): AddRecordResult;
   confirmDiagnosis(id: string, errorType: ErrorType, now?: Date): MutationResult;
   submitAttempt(id: string, selectedOptionId: OptionId, now?: Date): MutationResult;
+  submitReview(id: string, selectedOptionId: OptionId, now?: Date): MutationResult;
   unlockHint(id: string, now?: Date): MutationResult;
+  loadDemoRecords(now?: Date): MutationResult;
   clearAll(): MutationResult;
 }
 
@@ -141,6 +145,10 @@ export function createWrongQuestionStore(storage?: WebStorageLike | null): Wrong
       return replaceRecord(id, (record) => recordAttempt(record, selectedOptionId, now));
     },
 
+    submitReview(id, selectedOptionId, now = new Date()) {
+      return replaceRecord(id, (record) => recordReviewAttempt(record, selectedOptionId, now));
+    },
+
     unlockHint(id, now = new Date()) {
       const record = ensureLoaded().records.find((item) => item.id === id);
       if (!record) {
@@ -150,6 +158,10 @@ export function createWrongQuestionStore(storage?: WebStorageLike | null): Wrong
         return OK;
       }
       return replaceRecord(id, (item) => unlockNextHintLevel(item, now));
+    },
+
+    loadDemoRecords(now = new Date()) {
+      return persist(createDemoRecords(now), null);
     },
 
     clearAll() {

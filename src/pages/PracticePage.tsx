@@ -2,10 +2,22 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ERROR_TYPE_LABELS, HINT_KIND_LABELS } from '../data/labels';
 import { findQuestionById } from '../data/questions';
+import type { AttemptKind } from '../types/wrongQuestion';
 import { canUnlockNextHint, PRACTICE_PASS_NOTICE } from '../lib/reviewFlow';
+import {
+  canStartReview,
+  reviewFailedMessage,
+  reviewPassedMessage,
+  reviewStageLabel,
+} from '../lib/reviewSchedule';
 import { useWrongQuestions } from '../hooks/useWrongQuestions';
 import type { OptionId } from '../types/question';
 import { MathText } from '../components/MathText';
+
+const ATTEMPT_KIND_LABELS: Record<AttemptKind, string> = {
+  practice: '原题复训',
+  review: '延迟回测',
+};
 
 function formatTime(iso: string): string {
   const date = new Date(iso);
@@ -31,7 +43,7 @@ export function PracticePage() {
   if (!record) {
     return (
       <div className="space-y-4">
-        <h2 className="text-base font-semibold text-slate-900">原题校正练习</h2>
+        <h2 className="text-base font-semibold text-slate-900">练习与回测</h2>
         <Notice>找不到这条错题记录，可能已被清空或在其他浏览器中创建。</Notice>
         <Link to="/wrong" className="text-sm text-sky-700 underline">
           返回错题本
@@ -44,7 +56,7 @@ export function PracticePage() {
   if (!question) {
     return (
       <div className="space-y-4">
-        <h2 className="text-base font-semibold text-slate-900">原题校正练习</h2>
+        <h2 className="text-base font-semibold text-slate-900">练习与回测</h2>
         <Notice>这道错题对应的题模型已不在当前题库中，无法继续练习。</Notice>
         <Link to="/wrong" className="text-sm text-sky-700 underline">
           返回错题本
@@ -53,16 +65,23 @@ export function PracticePage() {
     );
   }
 
+  const now = new Date();
+  const isReview = record.status === 'waiting_review';
+  const reviewIsDue = canStartReview(record, now);
+  const canAnswer = record.status === 'needs_practice' || reviewIsDue;
   const lastAttempt = record.attempts[record.attempts.length - 1];
-  const passed = record.status === 'waiting_review';
+  const reviewCount = record.attempts.filter((attempt) => attempt.kind === 'review').length;
   const unlockedHints = question.hints.filter((hint) => hint.level <= record.hintProgress);
+  const nextReviewTime = record.dueAt ? formatTime(record.dueAt) : '';
 
   const submit = () => {
     if (!selected) {
       setFeedback('请先选择一个选项再提交。');
       return;
     }
-    const result = store.submitAttempt(record.id, selected);
+    const result = isReview
+      ? store.submitReview(record.id, selected)
+      : store.submitAttempt(record.id, selected);
     if (!result.ok) {
       setFeedback(result.message ?? '提交失败，请重试。');
       return;
@@ -77,9 +96,18 @@ export function PracticePage() {
         <Link to="/wrong" className="text-xs text-sky-700 underline">
           返回错题本
         </Link>
-        <h2 className="text-base font-semibold text-slate-900">原题校正练习</h2>
+        <h2 className="text-base font-semibold text-slate-900">
+          {record.status === 'mastered'
+            ? '错题详情（已掌握）'
+            : isReview
+              ? '延迟回测'
+              : '原题校正练习'}
+        </h2>
         <p className="text-xs text-slate-500">
-          题模型 {question.id}｜{question.knowledgePoint}｜练习内容为原题本身，本阶段不生成参数化变式。
+          题模型 {question.id}｜{question.knowledgePoint}｜
+          {isReview
+            ? `本次为${reviewStageLabel(record.reviewStage)}，回测过程中不提供提示。`
+            : '练习内容为原题本身，参数化变式尚未开放。'}
         </p>
       </header>
 
@@ -96,28 +124,42 @@ export function PracticePage() {
         </div>
       ) : null}
 
+      {isReview && !reviewIsDue ? (
+        <Notice>
+          {nextReviewTime
+            ? `回测尚未到期，安排时间是 ${nextReviewTime}。到期后从今日页进入作答，不能提前完成。`
+            : '这条记录还没有排期回测，完成原题复训后会自动安排。'}
+        </Notice>
+      ) : null}
+
+      {record.status === 'mastered' ? (
+        <Notice>这道错题已完成 1、3、7 天三次回测，状态为「已掌握」，无需再次作答。</Notice>
+      ) : null}
+
       <section className="rounded-lg border border-slate-200 bg-white px-3 py-3">
         <p className="text-xs text-slate-500">题干</p>
         <MathText text={question.stem} className="mt-1 block text-sm leading-6 text-slate-900" />
       </section>
 
       <fieldset className="rounded-lg border border-slate-200 bg-white px-3 py-3">
-        <legend className="px-1 text-sm font-medium text-slate-900">选择一个选项</legend>
+        <legend className="px-1 text-sm font-medium text-slate-900">
+          {isReview ? '选择一个选项（回测）' : '选择一个选项'}
+        </legend>
         <div className="space-y-1">
           {question.options.map((option) => (
             <label
               key={option.id}
               className={`flex min-h-[44px] items-start gap-2 rounded-md border px-3 py-2 text-sm ${
-                passed
-                  ? 'cursor-not-allowed border-slate-100 bg-slate-50 text-slate-500'
-                  : 'cursor-pointer border-slate-200 text-slate-900 hover:bg-slate-50'
+                canAnswer
+                  ? 'cursor-pointer border-slate-200 text-slate-900 hover:bg-slate-50'
+                  : 'cursor-not-allowed border-slate-100 bg-slate-50 text-slate-500'
               }`}
             >
               <input
                 type="radio"
                 name={`practice-${record.id}`}
                 value={option.id}
-                disabled={passed}
+                disabled={!canAnswer}
                 checked={selected === option.id}
                 onChange={() => {
                   setSelected(option.id);
@@ -139,16 +181,16 @@ export function PracticePage() {
           </p>
         ) : null}
 
-        {!passed ? (
+        {canAnswer ? (
           <button
             type="button"
             onClick={submit}
             className="mt-3 min-h-[44px] rounded-md border border-slate-800 bg-slate-800 px-4 text-sm font-medium text-white hover:bg-slate-700"
           >
-            提交答案
+            {isReview ? '提交回测答案' : '提交答案'}
           </button>
         ) : null}
-        {!passed && !lastAttempt ? (
+        {canAnswer && !lastAttempt ? (
           <p className="mt-2 text-xs text-slate-500">提交前不显示答案与解析。</p>
         ) : null}
       </fieldset>
@@ -162,7 +204,7 @@ export function PracticePage() {
           }`}
         >
           <p className="text-sm font-semibold text-slate-900">
-            {lastAttempt.isCorrect ? '本次作答正确' : '本次作答错误'}
+            {`${ATTEMPT_KIND_LABELS[lastAttempt.kind]}${lastAttempt.isCorrect ? '答对' : '答错'}`}
           </p>
           <p className="mt-1 text-sm text-slate-800">
             你选择 {lastAttempt.selectedOptionId}；正确答案：{question.correctOptionId}（
@@ -174,9 +216,20 @@ export function PracticePage() {
             ）
           </p>
 
-          {lastAttempt.isCorrect ? (
-            <p className="mt-2 text-sm text-slate-800">{PRACTICE_PASS_NOTICE}</p>
-          ) : (
+          {lastAttempt.kind === 'review' ? (
+            <p className="mt-2 text-sm text-slate-800">
+              {lastAttempt.isCorrect
+                ? reviewPassedMessage(reviewCount - 1)
+                : reviewFailedMessage(record.recurrenceCount)}
+            </p>
+          ) : lastAttempt.isCorrect ? (
+            <p className="mt-2 text-sm text-slate-800">
+              {PRACTICE_PASS_NOTICE}
+              {nextReviewTime ? `，第 1 次回测安排在 ${nextReviewTime}。` : ''}
+            </p>
+          ) : null}
+
+          {!lastAttempt.isCorrect ? (
             <p className="mt-2 text-sm leading-6 text-slate-800">
               {lastAttempt.selectedOptionId === question.typicalWrongOptionId ? (
                 <MathText text={question.typicalErrorNote} />
@@ -187,29 +240,45 @@ export function PracticePage() {
                 </>
               )}
             </p>
-          )}
+          ) : null}
         </section>
       ) : null}
 
-      {passed ? (
+      {record.status === 'mastered' ? (
         <section className="space-y-2">
           <p className="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700">
-            {PRACTICE_PASS_NOTICE}
-          </p>
-          <p className="text-xs leading-5 text-slate-500">
-            本阶段只记录当次复训结果，回测时间留空（dueAt 为 null），1、3、7
-            天延迟回测在下一阶段接入调度。
+            这条错题已完成规定的 1、3、7 天回测，标记为已掌握。
           </p>
           <Link
-            to="/wrong"
+            to="/records"
             className="inline-flex min-h-[44px] items-center rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-100"
           >
-            返回错题本
+            查看学习记录
           </Link>
         </section>
       ) : null}
 
-      {!passed && record.attempts.length > 0 ? (
+      {isReview ? (
+        <section className="space-y-2">
+          <p className="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700">
+            {nextReviewTime
+              ? `${reviewStageLabel(record.reviewStage)}，安排时间 ${nextReviewTime}。`
+              : '当前没有待完成的回测。'}
+          </p>
+          <p className="text-xs leading-5 text-slate-500">
+            相邻回测间隔依次为 1、3、7 天，这是当前产品的调度规则；当天复训通过只算「当次复训通过」，
+            完成最后一次回测才标记为已掌握。
+          </p>
+          <Link
+            to="/"
+            className="inline-flex min-h-[44px] items-center rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-100"
+          >
+            返回今日页
+          </Link>
+        </section>
+      ) : null}
+
+      {record.status === 'needs_practice' && record.attempts.length > 0 ? (
         <section className="space-y-2 rounded-lg border border-slate-200 bg-white px-3 py-3">
           <p className="text-sm font-medium text-slate-900">提示（按级解锁，第三级只给公式）</p>
           {unlockedHints.length === 0 ? (
@@ -256,18 +325,26 @@ export function PracticePage() {
 
       {record.attempts.length > 0 ? (
         <section className="rounded-lg border border-slate-200 bg-white px-3 py-3">
-          <p className="text-sm font-medium text-slate-900">本轮尝试记录</p>
+          <p className="text-sm font-medium text-slate-900">尝试记录</p>
           <ul className="mt-2 space-y-1">
             {record.attempts.map((attempt, index) => (
               <li key={attempt.id} className="text-sm text-slate-800">
-                第 {index + 1} 次：选 {attempt.selectedOptionId}，
-                {attempt.isCorrect ? '正确' : '错误'}；提交前已解锁 {attempt.hintLevelUsed} 级提示；
-                {formatTime(attempt.answeredAt)}
+                第 {index + 1} 次 {ATTEMPT_KIND_LABELS[attempt.kind]}：选{' '}
+                {attempt.selectedOptionId}，{attempt.isCorrect ? '正确' : '错误'}；
+                {attempt.kind === 'review'
+                  ? '回测未使用提示'
+                  : `提交前已解锁 ${attempt.hintLevelUsed} 级提示`}
+                ；{formatTime(attempt.answeredAt)}
               </li>
             ))}
           </ul>
-          {record.selfReportedErrorType ? (
+          {record.recurrenceCount > 0 ? (
             <p className="mt-2 text-xs text-slate-500">
+              这条错题已复发 {record.recurrenceCount} 次。
+            </p>
+          ) : null}
+          {record.selfReportedErrorType ? (
+            <p className="mt-1 text-xs text-slate-500">
               已确认错因：{ERROR_TYPE_LABELS[record.selfReportedErrorType]}
             </p>
           ) : null}

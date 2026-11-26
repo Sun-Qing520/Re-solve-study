@@ -1,9 +1,9 @@
 import type { ErrorType, OptionId } from './question';
 
 /**
- * 个人错题记录的状态流转（阶段 2 实际使用的部分）：
+ * 个人错题记录的状态流转：
  * needs_diagnosis → needs_practice → waiting_review → mastered
- * mastered 由第三阶段的延迟回测达成，阶段 2 不会写入该状态。
+ * waiting_review 内部按 reviewStage 0/1/2 依次进行 1、3、7 天回测，第三次通过后才进入 mastered。
  */
 export const WRONG_QUESTION_STATUSES = [
   'needs_diagnosis',
@@ -22,12 +22,22 @@ export type HintProgress = 0 | 1 | 2 | 3;
 
 export const MAX_HINT_LEVEL = 3;
 
+/** 答题类型：原题校正练习与延迟回测共用同一套题面，但调度规则不同。 */
+export const ATTEMPT_KINDS = ['practice', 'review'] as const;
+
+export type AttemptKind = (typeof ATTEMPT_KINDS)[number];
+
+/** 阶段 2 的本地数据没有 kind 字段，迁移时按复训处理。 */
+export const LEGACY_ATTEMPT_KIND: AttemptKind = 'practice';
+
 export interface PracticeAttempt {
   readonly id: string;
   /** 本次提交所选的选项。 */
   readonly selectedOptionId: OptionId;
   readonly isCorrect: boolean;
-  /** 提交这一刻已解锁的最高提示级别，用于事后判断是否依赖了提示。 */
+  /** practice 为原题校正练习，review 为延迟回测。 */
+  readonly kind: AttemptKind;
+  /** 提交这一刻已解锁的最高提示级别；回测不提供提示，恒为 0。 */
   readonly hintLevelUsed: HintProgress;
   /** ISO 时间戳。 */
   readonly answeredAt: string;
@@ -43,14 +53,14 @@ export interface WrongQuestion {
   readonly selfReportedErrorType: ErrorType | null;
   readonly note: string;
   readonly status: WrongQuestionStatus;
-  /** 回测阶段序号，0 表示尚未进入延迟回测；本阶段不推进。 */
+  /** 下一次回测的阶段序号：0=1 天回测，1=3 天回测，2=7 天回测。 */
   readonly reviewStage: number;
-  /** 下次回测时间；本阶段交由第三阶段调度，保持 null。 */
+  /** 下次回测时间（ISO）；待定位、待复训和已掌握时为 null。 */
   readonly dueAt: string | null;
-  /** 回测答错后重新进入复训的次数；阶段 2 不累加。 */
+  /** 回测答错后重新进入复训的次数。 */
   readonly recurrenceCount: number;
   readonly attempts: readonly PracticeAttempt[];
-  /** 当前这一轮练习已解锁的提示级别，刷新后需要恢复。 */
+  /** 当前这一轮练习已解锁的提示级别，复训通过或回测结束后归零。 */
   readonly hintProgress: HintProgress;
   readonly createdAt: string;
   readonly updatedAt: string;

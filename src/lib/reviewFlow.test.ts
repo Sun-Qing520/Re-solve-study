@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { findQuestionById } from '../data/questions';
 import type { OptionId, QuestionTemplate } from '../types/question';
+import type { WrongQuestion } from '../types/wrongQuestion';
 import {
   canEnterPractice,
   canUnlockNextHint,
@@ -8,6 +9,7 @@ import {
   isOptionCorrect,
   practicePassedNotice,
   recordAttempt,
+  recordReviewAttempt,
   unlockNextHintLevel,
   updateDiagnosis,
   validateNewWrongQuestion,
@@ -157,15 +159,24 @@ describe('recordAttempt', () => {
     expect(record.attempts[0]?.answeredAt).toBe(LATER.toISOString());
   });
 
-  it('答对后进入待回测，dueAt 仍为 null，且不得标记为已掌握', () => {
+  it('答对后进入待回测并安排 1 天后的第一次回测，且不得标记为已掌握', () => {
     const record = recordAttempt(readyForPractice(), 'B', LATER, idFactory);
     expect(record.status).toBe('waiting_review');
-    expect(record.dueAt).toBeNull();
     expect(record.reviewStage).toBe(0);
+    expect(record.dueAt).toBe(new Date(LATER.getTime() + 86_400_000).toISOString());
     expect(record.recurrenceCount).toBe(0);
-    expect(record.attempts[0]).toMatchObject({ selectedOptionId: 'B', isCorrect: true });
+    expect(record.attempts[0]).toMatchObject({ selectedOptionId: 'B', isCorrect: true, kind: 'practice' });
     expect(practicePassedNotice(record)).toBe('当次复训通过，等待后续回测');
     expect(practicePassedNotice(record)).not.toContain('已掌握');
+  });
+
+  it('复训通过后提示进度归零，下一轮提示需要重新解锁', () => {
+    const wrong = recordAttempt(readyForPractice(), 'A', LATER, idFactory);
+    const unlocked = unlockNextHintLevel(wrong, LATER);
+    expect(unlocked.hintProgress).toBe(2);
+    const passed = recordAttempt(unlocked, 'B', LATER, idFactory);
+    expect(passed.hintProgress).toBe(0);
+    expect(canUnlockNextHint(passed)).toBe(false);
   });
 
   it('答错后可以重做，第二次答对同样进入待回测', () => {
@@ -230,5 +241,152 @@ describe('辅助判定', () => {
     expect(canEnterPractice(newRecord())).toBe(false);
     expect(canEnterPractice(readyForPractice())).toBe(true);
     expect(canEnterPractice(recordAttempt(readyForPractice(), 'B', LATER, idFactory))).toBe(false);
+  });
+});
+
+const DAY_MS = 86_400_000;
+const PASS = new Date('2026-11-24T10:00:00.000Z');
+
+function dayAfter(base: Date, days: number): Date {
+  return new Date(base.getTime() + days * DAY_MS);
+}
+
+/** 复训通过后的记录：waiting_review、reviewStage 0、dueAt = PASS + 1 天。 */
+function waitingRecord(): WrongQuestion {
+  return recordAttempt(readyForPractice(), 'B', PASS, idFactory);
+}
+
+/** 三次回测的到期时刻：复训通过后 1、3、7 天。 */
+const REVIEW_TIMES = [dayAfter(PASS, 1), dayAfter(PASS, 4), dayAfter(PASS, 11)];
+
+/** 造出一条正处在第 stage 次回测当口的记录，REVIEW_TIMES[stage] 恰好是它的到期时刻。 */
+function dueAtStage(stage: number): WrongQuestion {
+  let record = waitingRecord();
+  for (let index = 0; index < stage; index += 1) {
+    record = recordReviewAttempt(record, 'B', REVIEW_TIMES[index], idFactory);
+  }
+  return record;
+}
+
+describe('recordAttempt 记录答题类型', () => {
+  it('复训提交标记为 practice', () => {
+    const record = recordAttempt(readyForPractice(), 'A', LATER, idFactory);
+    expect(record.attempts[0]?.kind).toBe('practice');
+  });
+
+  it('回测提交标记为 review，且不使用提示', () => {
+    const record = recordReviewAttempt(dueAtStage(0), 'B', dayAfter(PASS, 1), idFactory);
+    expect(record.attempts[record.attempts.length - 1]).toMatchObject({
+      kind: 'review',
+      isCorrect: true,
+      hintLevelUsed: 0,
+    });
+  });
+});
+
+describe('回测调度', () => {
+  it('复训通过时第一次回测排在 1 天后', () => {
+    const record = waitingRecord();
+    expect(record).toMatchObject({ status: 'waiting_review', reviewStage: 0 });
+    expect(record.dueAt).toBe(dayAfter(PASS, 1).toISOString());
+  });
+
+  it('第一次回测答对排到第 2 阶段，回测时间为 3 天后', () => {
+    const record = recordReviewAttempt(dueAtStage(0), 'B', dayAfter(PASS, 1), idFactory);
+    expect(record.status).toBe('waiting_review');
+    expect(record.reviewStage).toBe(1);
+    expect(record.dueAt).toBe(dayAfter(PASS, 4).toISOString());
+    expect(record.recurrenceCount).toBe(0);
+  });
+
+  it('第二次回测答对排到第 3 阶段，回测时间为 7 天后', () => {
+    const record = recordReviewAttempt(dueAtStage(1), 'B', dayAfter(PASS, 4), idFactory);
+    expect(record.status).toBe('waiting_review');
+    expect(record.reviewStage).toBe(2);
+    expect(record.dueAt).toBe(dayAfter(PASS, 11).toISOString());
+  });
+
+  it('第三次回测答对进入已掌握并清空回测时间', () => {
+    const record = recordReviewAttempt(dueAtStage(2), 'B', dayAfter(PASS, 11), idFactory);
+    expect(record.status).toBe('mastered');
+    expect(record.dueAt).toBeNull();
+    expect(record.recurrenceCount).toBe(0);
+  });
+
+  it('三次回测全部通过后按顺序保留复训与回测尝试', () => {
+    const first = recordReviewAttempt(dueAtStage(0), 'B', dayAfter(PASS, 1), idFactory);
+    const second = recordReviewAttempt(first, 'B', dayAfter(PASS, 4), idFactory);
+    const third = recordReviewAttempt(second, 'B', dayAfter(PASS, 11), idFactory);
+    expect(third.attempts.map((attempt) => attempt.kind)).toEqual([
+      'practice',
+      'review',
+      'review',
+      'review',
+    ]);
+    expect(third.attempts.every((attempt) => attempt.isCorrect)).toBe(true);
+  });
+
+  it.each([0, 1, 2])('第 %i 阶段回测答错退回待复训并累计复发', (stage) => {
+    const before = dueAtStage(stage);
+    const record = recordReviewAttempt(before, 'A', REVIEW_TIMES[stage], idFactory);
+    expect(record.status).toBe('needs_practice');
+    expect(record.reviewStage).toBe(0);
+    expect(record.dueAt).toBeNull();
+    expect(record.recurrenceCount).toBe(before.recurrenceCount + 1);
+    expect(record.attempts).toHaveLength(before.attempts.length + 1);
+    expect(record.attempts.map((attempt) => attempt.isCorrect)).toContain(false);
+  });
+
+  it('回测答错后重新复训通过，从 1 天后的第一次回测重新开始', () => {
+    const failed = recordReviewAttempt(dueAtStage(1), 'A', dayAfter(PASS, 4), idFactory);
+    const retried = recordAttempt(failed, 'B', dayAfter(PASS, 5), idFactory);
+    expect(retried.status).toBe('waiting_review');
+    expect(retried.reviewStage).toBe(0);
+    expect(retried.dueAt).toBe(dayAfter(PASS, 6).toISOString());
+    expect(retried.recurrenceCount).toBe(1);
+  });
+
+  it('尚未到期时不能提交回测', () => {
+    const record = waitingRecord();
+    expect(() => recordReviewAttempt(record, 'B', PASS, idFactory)).toThrow('尚未到期');
+  });
+
+  it('到期时间等于提交时刻即允许回测', () => {
+    const record = waitingRecord();
+    const due = record.dueAt;
+    if (!due) throw new Error('复训通过后应有回测时间');
+    expect(recordReviewAttempt(record, 'B', new Date(due), idFactory).reviewStage).toBe(1);
+  });
+
+  it('待复训记录不能直接提交回测', () => {
+    expect(() => recordReviewAttempt(readyForPractice(), 'B', PASS, idFactory)).toThrow('待回测');
+  });
+
+  it('待定位记录既不能练习也不能回测', () => {
+    expect(() => recordReviewAttempt(newRecord(), 'B', PASS, idFactory)).toThrow('待回测');
+  });
+
+  it('已掌握记录不再接受回测', () => {
+    const first = recordReviewAttempt(dueAtStage(0), 'B', dayAfter(PASS, 1), idFactory);
+    const second = recordReviewAttempt(first, 'B', dayAfter(PASS, 4), idFactory);
+    const third = recordReviewAttempt(second, 'B', dayAfter(PASS, 11), idFactory);
+    expect(() => recordReviewAttempt(third, 'B', dayAfter(PASS, 12), idFactory)).toThrow('待回测');
+  });
+
+  it('待回测期间不能解锁提示', () => {
+    const unlockedBefore = recordAttempt(unlockNextHintLevel(recordAttempt(readyForPractice(), 'A', LATER, idFactory), LATER), 'B', PASS, idFactory);
+    expect(unlockedBefore.status).toBe('waiting_review');
+    expect(unlockedBefore.hintProgress).toBe(0);
+    expect(canUnlockNextHint(unlockedBefore)).toBe(false);
+  });
+
+  it('回测答错退回待复训后提示重新逐级解锁', () => {
+    const record = recordReviewAttempt(dueAtStage(0), 'A', dayAfter(PASS, 1), idFactory);
+    expect(record.hintProgress).toBe(0);
+    expect(canUnlockNextHint(record)).toBe(true);
+    const reentered = recordAttempt(record, 'A', dayAfter(PASS, 2), idFactory);
+    expect(reentered.hintProgress).toBe(1);
+    expect(reentered.attempts[reentered.attempts.length - 1]?.hintLevelUsed).toBe(0);
+    expect(canUnlockNextHint(reentered)).toBe(true);
   });
 });

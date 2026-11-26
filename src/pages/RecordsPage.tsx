@@ -4,9 +4,9 @@ import { WRONG_QUESTION_STATUS_LABELS } from '../data/labels';
 import { findQuestionById } from '../data/questions';
 import { useQuestionBank } from '../hooks/useQuestionBank';
 import { useWrongQuestions } from '../hooks/useWrongQuestions';
-import { countByStatus, sortByUpdatedDesc, summarizeAttempts } from '../lib/reviewStats';
+import { formatReviewPassRate, recentAttemptEntries, snapshotRecords } from '../lib/reviewStats';
 import { PHYSICS_MODULES } from '../types/question';
-import type { WrongQuestionStatus } from '../types/wrongQuestion';
+import type { AttemptKind, WrongQuestionStatus } from '../types/wrongQuestion';
 
 const STATUS_ORDER: readonly WrongQuestionStatus[] = [
   'needs_diagnosis',
@@ -15,25 +15,36 @@ const STATUS_ORDER: readonly WrongQuestionStatus[] = [
   'mastered',
 ];
 
+const ATTEMPT_KIND_LABELS: Record<AttemptKind, string> = {
+  practice: '原题复训',
+  review: '延迟回测',
+};
+
+function formatTime(iso: string): string {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? iso : date.toLocaleString('zh-CN', { hour12: false });
+}
+
 export function RecordsPage() {
   const { total, moduleCounts } = useQuestionBank();
   const { records, problem } = useWrongQuestions();
-  const counts = countByStatus(records);
-  const attempts = summarizeAttempts(records);
+  const snapshot = snapshotRecords(records, new Date());
+  const { counts, attempts } = snapshot;
 
   const personalByModule = PHYSICS_MODULES.map((module) => ({
     module,
     count: records.filter((record) => findQuestionById(record.templateId)?.module === module).length,
   })).filter((entry) => entry.count > 0);
 
-  const recent = sortByUpdatedDesc(records).slice(0, 10);
+  const recentAttempts = recentAttemptEntries(records, 10);
 
   return (
     <div className="space-y-4">
       <header className="space-y-1">
         <h2 className="text-base font-semibold text-slate-900">学习记录</h2>
         <p className="text-sm text-slate-600">
-          当前浏览器中共有 {records.length} 条错题记录、{attempts.total} 次练习提交。
+          当前浏览器中共有 {records.length} 条错题记录、复训 {attempts.practiceTotal} 次、回测{' '}
+          {attempts.reviewTotal} 次。
         </p>
         {problem ? (
           <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
@@ -46,7 +57,7 @@ export function RecordsPage() {
         <h3 className="text-sm font-medium text-slate-900">状态分布</h3>
         <table className="mt-2 w-full border-collapse text-sm">
           <caption className="pb-2 text-left text-xs text-slate-500">
-            掌握确认需要完成 1、3、7 天延迟回测，将在下一阶段接入。
+            「已掌握」= 完成 1、3、7 天三次延迟回测且全部答对；数量与今日页、错题本一致。
           </caption>
           <thead>
             <tr className="border-b border-slate-200 text-left text-xs text-slate-500">
@@ -66,11 +77,37 @@ export function RecordsPage() {
       </section>
 
       <section className="rounded-lg border border-slate-200 bg-white p-3">
-        <h3 className="text-sm font-medium text-slate-900">练习提交</h3>
-        <p className="mt-1 text-sm leading-6 text-slate-700">
-          共 {attempts.total} 次提交，其中答对 {attempts.correct} 次、答错 {attempts.wrong} 次。
-          每条记录提交前解锁的提示级别都随尝试一起保存。
-        </p>
+        <h3 className="text-sm font-medium text-slate-900">复训与回测</h3>
+        <table className="mt-2 w-full border-collapse text-sm">
+          <caption className="pb-2 text-left text-xs text-slate-500">
+            回测通过率只统计延迟回测，不受原题复训次数影响。
+          </caption>
+          <tbody>
+            <tr className="border-b border-slate-100">
+              <td className="py-1.5 text-slate-800">总复训次数</td>
+              <td className="py-1.5 text-slate-800">
+                {attempts.practiceTotal} 次（答对 {attempts.practiceCorrect} 次）
+              </td>
+            </tr>
+            <tr className="border-b border-slate-100">
+              <td className="py-1.5 text-slate-800">总回测次数</td>
+              <td className="py-1.5 text-slate-800">
+                {attempts.reviewTotal} 次（答对 {attempts.reviewCorrect} 次）
+              </td>
+            </tr>
+            <tr className="border-b border-slate-100">
+              <td className="py-1.5 text-slate-800">回测通过率</td>
+              <td className="py-1.5 text-slate-800">{formatReviewPassRate(records)}</td>
+            </tr>
+            <tr>
+              <td className="py-1.5 text-slate-800">错误复发次数</td>
+              <td className="py-1.5 text-slate-800">
+                {snapshot.recurrenceTotal} 次
+                {snapshot.recurrenceTotal > 0 ? '（回测答错后退回待复训）' : ''}
+              </td>
+            </tr>
+          </tbody>
+        </table>
         {personalByModule.length > 0 ? (
           <p className="mt-2 text-sm leading-6 text-slate-700">
             按模块：
@@ -79,20 +116,30 @@ export function RecordsPage() {
         ) : null}
       </section>
 
-      {recent.length > 0 ? (
+      {recentAttempts.length > 0 ? (
         <section className="rounded-lg border border-slate-200 bg-white p-3">
-          <h3 className="text-sm font-medium text-slate-900">最近记录</h3>
+          <h3 className="text-sm font-medium text-slate-900">每道题最近的尝试记录</h3>
+          <p className="mt-1 text-xs text-slate-500">
+            每道题只显示最近一次尝试；还没作答的记录不出现在这里。
+          </p>
           <ul className="mt-2 space-y-2">
-            {recent.map((record) => {
+            {recentAttempts.map(({ record, attempt }) => {
               const question = findQuestionById(record.templateId);
               if (!question) {
                 return null;
               }
               return (
-                <li key={record.id} className="text-sm text-slate-800">
+                <li key={record.id} className="text-sm leading-6 text-slate-800">
                   <span className="font-mono text-xs text-slate-500">{question.id}</span>{' '}
-                  {question.title} ｜ {WRONG_QUESTION_STATUS_LABELS[record.status]} ｜ 尝试{' '}
-                  {record.attempts.length} 次
+                  {question.title} ｜ {ATTEMPT_KIND_LABELS[attempt.kind]}
+                  {attempt.isCorrect ? '答对' : '答错'} ｜ {formatTime(attempt.answeredAt)} ｜ 当前{' '}
+                  {WRONG_QUESTION_STATUS_LABELS[record.status]} ｜ 累计尝试 {record.attempts.length} 次
+                  <Link
+                    to={`/practice/${record.id}`}
+                    className="ml-2 text-xs text-sky-700 underline"
+                  >
+                    查看
+                  </Link>
                 </li>
               );
             })}
@@ -135,7 +182,7 @@ export function RecordsPage() {
       <section className="rounded-lg border border-slate-200 bg-white p-3">
         <h3 className="text-sm font-medium text-slate-900">数据说明</h3>
         <p className="mt-1 text-sm leading-6 text-slate-700">
-          错题记录、状态与练习提交只保存在当前浏览器（localStorage），清理浏览器数据会全部丢失，
+          错题记录、状态与复训/回测尝试只保存在当前浏览器（localStorage），清理浏览器数据会全部丢失，
           也不会跨设备同步；换浏览器或设备后需要从空记录重新开始。
         </p>
       </section>

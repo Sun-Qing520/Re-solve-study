@@ -3,11 +3,13 @@ import { ERROR_TYPES, OPTION_IDS } from '../types/question';
 import type { ErrorType, OptionId, QuestionTemplate } from '../types/question';
 import { MAX_HINT_LEVEL } from '../types/wrongQuestion';
 import type {
+  AttemptKind,
   HintProgress,
   NewWrongQuestionInput,
   PracticeAttempt,
   WrongQuestion,
 } from '../types/wrongQuestion';
+import { isReviewDue, reviewDueAt, REVIEW_INTERVAL_DAYS } from './reviewSchedule';
 
 /** 当次复训通过后唯一允许展示的文案：不能宣称已掌握。 */
 export const PRACTICE_PASS_NOTICE = '当次复训通过，等待后续回测';
@@ -107,6 +109,45 @@ export function canEnterPractice(record: WrongQuestion): boolean {
   return record.status === 'needs_practice';
 }
 
+interface JudgedAttempt {
+  readonly attempt: PracticeAttempt;
+  readonly isCorrect: boolean;
+}
+
+/** 判分并生成一条尝试记录：回测不提供提示，因此 hintLevelUsed 恒为 0。 */
+function judgeAttempt(
+  record: WrongQuestion,
+  selectedOptionId: OptionId,
+  now: Date,
+  idFactory: () => string,
+  question: QuestionTemplate | undefined,
+  kind: AttemptKind,
+): JudgedAttempt {
+  if (!isOptionId(selectedOptionId)) {
+    throw new Error('请先选择一个选项再提交。');
+  }
+  const template = question ?? findQuestionById(record.templateId);
+  if (!template) {
+    throw new Error(`题目 ${record.templateId} 已不在题库中，无法判分。`);
+  }
+  const isCorrect = isOptionCorrect(template, selectedOptionId);
+  return {
+    isCorrect,
+    attempt: {
+      id: idFactory(),
+      selectedOptionId,
+      isCorrect,
+      kind,
+      hintLevelUsed: kind === 'review' ? 0 : record.hintProgress,
+      answeredAt: now.toISOString(),
+    },
+  };
+}
+
+/**
+ * 原题校正练习：答对转入待回测并安排 1 天后的第一次回测，答错留在待复训并解锁一级提示。
+ * 提示进度在答对后归零，回测与下一轮复训都需要重新解锁。
+ */
 export function recordAttempt(
   record: WrongQuestion,
   selectedOptionId: OptionId,
@@ -120,29 +161,71 @@ export function recordAttempt(
   if (record.status !== 'needs_practice') {
     throw new Error('本轮复训已通过，无需重复提交。');
   }
-  if (!isOptionId(selectedOptionId)) {
-    throw new Error('请先选择一个选项再提交。');
-  }
-  const template = question ?? findQuestionById(record.templateId);
-  if (!template) {
-    throw new Error(`题目 ${record.templateId} 已不在题库中，无法判分。`);
-  }
-  const isCorrect = isOptionCorrect(template, selectedOptionId);
-  const attempt: PracticeAttempt = {
-    id: idFactory(),
-    selectedOptionId,
-    isCorrect,
-    hintLevelUsed: record.hintProgress,
-    answeredAt: now.toISOString(),
-  };
+  const { attempt, isCorrect } = judgeAttempt(record, selectedOptionId, now, idFactory, question, 'practice');
   const nextHintProgress: HintProgress = isCorrect
-    ? record.hintProgress
+    ? 0
     : (Math.min(Math.max(record.hintProgress, 1), MAX_HINT_LEVEL) as HintProgress);
   return {
     ...record,
     status: isCorrect ? 'waiting_review' : 'needs_practice',
+    reviewStage: isCorrect ? 0 : record.reviewStage,
+    dueAt: isCorrect ? reviewDueAt(0, now) : null,
     attempts: [...record.attempts, attempt],
     hintProgress: nextHintProgress,
+    updatedAt: now.toISOString(),
+  };
+}
+
+/**
+ * 延迟回测：按 1、3、7 天推进 reviewStage，第三次通过进入已掌握；
+ * 任意阶段答错都退回待复训、重置阶段并累计复发次数，历史尝试全部保留。
+ */
+export function recordReviewAttempt(
+  record: WrongQuestion,
+  selectedOptionId: OptionId,
+  now: Date = new Date(),
+  idFactory: () => string = defaultIdFactory,
+  question?: QuestionTemplate,
+): WrongQuestion {
+  if (record.status !== 'waiting_review') {
+    throw new Error('这条记录当前不在「待回测」状态，不能提交回测答案。');
+  }
+  if (!isReviewDue(record, now)) {
+    throw new Error('回测尚未到期，请等到安排的回测时间再来。');
+  }
+  const { attempt, isCorrect } = judgeAttempt(record, selectedOptionId, now, idFactory, question, 'review');
+  const attempts = [...record.attempts, attempt];
+  if (!isCorrect) {
+    return {
+      ...record,
+      status: 'needs_practice',
+      reviewStage: 0,
+      dueAt: null,
+      recurrenceCount: record.recurrenceCount + 1,
+      attempts,
+      hintProgress: 0,
+      updatedAt: now.toISOString(),
+    };
+  }
+  const nextStage = record.reviewStage + 1;
+  const isFinalReview: boolean = REVIEW_INTERVAL_DAYS[nextStage] === undefined;
+  if (isFinalReview) {
+    return {
+      ...record,
+      status: 'mastered',
+      dueAt: null,
+      attempts,
+      hintProgress: 0,
+      updatedAt: now.toISOString(),
+    };
+  }
+  return {
+    ...record,
+    status: 'waiting_review',
+    reviewStage: nextStage,
+    dueAt: reviewDueAt(nextStage, now),
+    attempts,
+    hintProgress: 0,
     updatedAt: now.toISOString(),
   };
 }

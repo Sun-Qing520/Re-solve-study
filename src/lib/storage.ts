@@ -1,13 +1,25 @@
 import { findQuestionById } from '../data/questions';
 import { ERROR_TYPES, OPTION_IDS } from '../types/question';
 import type { ErrorType, OptionId } from '../types/question';
-import { MAX_HINT_LEVEL, WRONG_QUESTION_STATUSES } from '../types/wrongQuestion';
-import type { HintProgress, PracticeAttempt, WrongQuestion, WrongQuestionStatus } from '../types/wrongQuestion';
+import {
+  ATTEMPT_KINDS,
+  LEGACY_ATTEMPT_KIND,
+  MAX_HINT_LEVEL,
+  WRONG_QUESTION_STATUSES,
+} from '../types/wrongQuestion';
+import type { AttemptKind, HintProgress, PracticeAttempt, WrongQuestion, WrongQuestionStatus } from '../types/wrongQuestion';
+import { addDays } from './reviewSchedule';
 
-/** 带版本号的存储键：结构变更时提升版本号，旧数据按不合法处理。 */
-export const STORAGE_KEY = 'zai-hui-yi-ti/wrong-questions/v1';
+/** 带版本号的存储键：第 2 版新增尝试类型与回测时间，第 1 版键只用于迁移读取。 */
+export const STORAGE_KEY = 'zai-hui-yi-ti/wrong-questions/v2';
+export const LEGACY_STORAGE_KEY = 'zai-hui-yi-ti/wrong-questions/v1';
 export const CORRUPT_BACKUP_KEY = `${STORAGE_KEY}.corrupt-backup`;
-export const STORAGE_VERSION = 1;
+export const STORAGE_VERSION = 2;
+export const LEGACY_STORAGE_VERSION = 1;
+
+function backupKeyFor(key: string): string {
+  return `${key}.corrupt-backup`;
+}
 
 export interface WebStorageLike {
   getItem(key: string): string | null;
@@ -67,18 +79,31 @@ function isHintProgress(value: unknown): value is HintProgress {
   return isCount(value) && value <= MAX_HINT_LEVEL;
 }
 
+function parseAttemptKind(value: unknown): AttemptKind | null {
+  if (value === undefined) {
+    return LEGACY_ATTEMPT_KIND;
+  }
+  return typeof value === 'string' && (ATTEMPT_KINDS as readonly string[]).includes(value)
+    ? (value as AttemptKind)
+    : null;
+}
+
 function parseAttempt(value: unknown): PracticeAttempt | null {
   if (!isPlainObject(value)) {
     return null;
   }
-  const { id, selectedOptionId, isCorrect, hintLevelUsed, answeredAt } = value;
+  const { id, selectedOptionId, isCorrect, kind, hintLevelUsed, answeredAt } = value;
   if (!isNonEmptyString(id) || !isOptionId(selectedOptionId) || typeof isCorrect !== 'boolean') {
+    return null;
+  }
+  const parsedKind = parseAttemptKind(kind);
+  if (!parsedKind) {
     return null;
   }
   if (!isHintProgress(hintLevelUsed) || !isNonEmptyString(answeredAt)) {
     return null;
   }
-  return { id, selectedOptionId, isCorrect, hintLevelUsed, answeredAt };
+  return { id, selectedOptionId, isCorrect, kind: parsedKind, hintLevelUsed, answeredAt };
 }
 
 /** 单条记录的合法性判定；不合法返回 null，由调用方统计并跳过。 */
@@ -153,13 +178,105 @@ export function parseWrongQuestion(value: unknown): WrongQuestion | null {
   };
 }
 
-function preserveCorruptData(storage: WebStorageLike, raw: string): void {
+/**
+ * 第 1 版记录没有回测时间：待回测的记录按其更新时间补排第一次回测（1 天后），
+ * 其余状态和已有 dueAt 的记录原样保留，不改动题目与尝试历史。
+ */
+export function migrateLegacyRecord(record: WrongQuestion): WrongQuestion {
+  if (record.status !== 'waiting_review' || record.dueAt !== null) {
+    return record;
+  }
+  const base = validTime(record.updatedAt) ?? validTime(record.createdAt);
+  if (base === null) {
+    return record;
+  }
+  return { ...record, dueAt: addDays(new Date(base), 1).toISOString() };
+}
+
+function validTime(value: string): number | null {
+  const time = new Date(value).getTime();
+  return Number.isNaN(time) ? null : time;
+}
+
+function preserveCorruptData(storage: WebStorageLike, key: string, raw: string): void {
   try {
-    storage.setItem(CORRUPT_BACKUP_KEY, raw);
-    storage.removeItem(STORAGE_KEY);
+    storage.setItem(backupKeyFor(key), raw);
+    storage.removeItem(key);
   } catch {
     // 备份失败时仍然按空数据启动，不让损坏内容阻塞使用。
   }
+}
+
+interface Envelope {
+  readonly records: readonly WrongQuestion[];
+  readonly skipped: number;
+  readonly migrated: boolean;
+}
+
+type ReadOutcome =
+  | { readonly kind: 'empty' }
+  | { readonly kind: 'unreadable' }
+  | { readonly kind: 'corrupt'; readonly raw: string }
+  | { readonly kind: 'malformed'; readonly raw: string }
+  | { readonly kind: 'unknown-version'; readonly raw: string; readonly version: unknown }
+  | { readonly kind: 'parsed'; readonly envelope: Envelope };
+
+function readEnvelope(
+  storage: WebStorageLike,
+  key: string,
+  expectedVersion: number,
+  migrate: boolean,
+): ReadOutcome {
+  let raw: string | null;
+  try {
+    raw = storage.getItem(key);
+  } catch {
+    return { kind: 'unreadable' };
+  }
+  if (raw === null) {
+    return { kind: 'empty' };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { kind: 'corrupt', raw };
+  }
+  if (!isPlainObject(parsed) || !Array.isArray(parsed.records)) {
+    return { kind: 'malformed', raw };
+  }
+  if (parsed.version !== expectedVersion) {
+    return { kind: 'unknown-version', raw, version: parsed.version };
+  }
+
+  const records: WrongQuestion[] = [];
+  let skipped = 0;
+  for (const item of parsed.records) {
+    const record = parseWrongQuestion(item);
+    if (record) {
+      records.push(migrate ? migrateLegacyRecord(record) : record);
+    } else {
+      skipped += 1;
+    }
+  }
+  return { kind: 'parsed', envelope: { records, skipped, migrated: migrate } };
+}
+
+function failoverMessage(outcome: Exclude<ReadOutcome, { kind: 'empty' | 'parsed' | 'unreadable' }>): string {
+  if (outcome.kind === 'corrupt') {
+    return '本地存储的记录无法解析，已重置为空记录开始使用（原始内容已备份）。';
+  }
+  if (outcome.kind === 'malformed') {
+    return '本地数据的格式不符合当前版本要求，已忽略这部分数据（原始内容已备份）。';
+  }
+  return `本地数据由第 ${String(outcome.version)} 版结构写入，与当前版本不一致，已忽略这部分数据（原始内容已备份）。`;
+}
+
+function skipNotice(skipped: number): string | null {
+  return skipped > 0
+    ? `有 ${skipped} 条本地记录无法识别，已跳过，其余记录正常恢复。`
+    : null;
 }
 
 export function loadWrongQuestions(storage?: WebStorageLike | null): LoadResult {
@@ -171,58 +288,47 @@ export function loadWrongQuestions(storage?: WebStorageLike | null): LoadResult 
     };
   }
 
-  let raw: string | null;
-  try {
-    raw = target.getItem(STORAGE_KEY);
-  } catch {
+  const primary = readEnvelope(target, STORAGE_KEY, STORAGE_VERSION, false);
+  if (primary.kind === 'unreadable') {
     return { records: [], problem: '读取本地存储失败，已按空记录启动。' };
   }
-  if (raw === null) {
+  if (primary.kind === 'parsed') {
+    return { records: primary.envelope.records, problem: skipNotice(primary.envelope.skipped) };
+  }
+  if (primary.kind !== 'empty') {
+    preserveCorruptData(target, STORAGE_KEY, primary.raw);
+    return { records: [], problem: failoverMessage(primary) };
+  }
+
+  const legacy = readEnvelope(target, LEGACY_STORAGE_KEY, LEGACY_STORAGE_VERSION, true);
+  if (legacy.kind === 'empty') {
     return { records: [], problem: null };
   }
-
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    preserveCorruptData(target, raw);
-    return {
-      records: [],
-      problem: '本地存储的记录无法解析，已重置为空记录开始使用（原始内容已备份）。',
-    };
+  if (legacy.kind === 'unreadable') {
+    return { records: [], problem: '读取本地存储失败，已按空记录启动。' };
+  }
+  if (legacy.kind !== 'parsed') {
+    preserveCorruptData(target, LEGACY_STORAGE_KEY, legacy.raw);
+    return { records: [], problem: failoverMessage(legacy) };
   }
 
-  if (!isPlainObject(parsed) || !Array.isArray(parsed.records)) {
-    preserveCorruptData(target, raw);
-    return {
-      records: [],
-      problem: '本地数据的格式不符合当前版本要求，已忽略这部分数据（原始内容已备份）。',
-    };
-  }
-
-  if (parsed.version !== STORAGE_VERSION) {
-    preserveCorruptData(target, raw);
-    return {
-      records: [],
-      problem: `本地数据由第 ${String(parsed.version)} 版结构写入，与当前版本不一致，已忽略这部分数据（原始内容已备份）。`,
-    };
-  }
-
-  const records: WrongQuestion[] = [];
-  let skipped = 0;
-  for (const item of parsed.records) {
-    const record = parseWrongQuestion(item);
-    if (record) {
-      records.push(record);
-    } else {
-      skipped += 1;
+  const { records, skipped } = legacy.envelope;
+  // 迁移结果先落盘，写入成功才删除旧键，失败则保持旧数据可用。
+  const saved = saveWrongQuestions(records, target);
+  if (saved) {
+    try {
+      target.removeItem(LEGACY_STORAGE_KEY);
+      target.removeItem(backupKeyFor(LEGACY_STORAGE_KEY));
+    } catch {
+      // 删除失败只会留下旧键，下次读取仍优先使用第 2 版数据。
     }
   }
+  const migration = saved
+    ? `已把第 ${LEGACY_STORAGE_VERSION} 版本地数据迁移为新结构（${records.length} 条记录，待回测的记录按原时间补排了第一次回测）。`
+    : `检测到第 ${LEGACY_STORAGE_VERSION} 版本地数据，但写入新结构失败，本次仍按旧数据展示。`;
+  const extra = skipNotice(skipped);
 
-  return {
-    records,
-    problem: skipped > 0 ? `有 ${skipped} 条本地记录无法识别，已跳过，其余记录正常恢复。` : null,
-  };
+  return { records, problem: extra ? `${migration}${extra}` : migration };
 }
 
 export function saveWrongQuestions(
@@ -247,8 +353,10 @@ export function clearWrongQuestions(storage?: WebStorageLike | null): boolean {
     return false;
   }
   try {
-    target.removeItem(STORAGE_KEY);
-    target.removeItem(CORRUPT_BACKUP_KEY);
+    for (const key of [STORAGE_KEY, LEGACY_STORAGE_KEY, CORRUPT_BACKUP_KEY]) {
+      target.removeItem(key);
+      target.removeItem(backupKeyFor(key));
+    }
     return true;
   } catch {
     return false;
