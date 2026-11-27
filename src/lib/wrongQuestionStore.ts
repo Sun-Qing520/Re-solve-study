@@ -13,6 +13,7 @@ import {
 } from './reviewFlow';
 import { clearWrongQuestions, loadWrongQuestions, saveWrongQuestions } from './storage';
 import type { WebStorageLike } from './storage';
+import { ensureTaskVariant } from './variantFlow';
 
 export interface StoreState {
   readonly records: readonly WrongQuestion[];
@@ -40,6 +41,8 @@ export interface WrongQuestionStore {
   confirmDiagnosis(id: string, errorType: ErrorType, now?: Date): MutationResult;
   submitAttempt(id: string, selectedOptionId: OptionId, now?: Date): MutationResult;
   submitReview(id: string, selectedOptionId: OptionId, now?: Date): MutationResult;
+  /** 为当前练习或回测任务锁定变式快照；已有快照或原题题模型时不会换题。 */
+  ensureVariant(id: string, now?: Date): MutationResult;
   unlockHint(id: string, now?: Date): MutationResult;
   loadDemoRecords(now?: Date): MutationResult;
   clearAll(): MutationResult;
@@ -147,6 +150,25 @@ export function createWrongQuestionStore(storage?: WebStorageLike | null): Wrong
 
     submitReview(id, selectedOptionId, now = new Date()) {
       return replaceRecord(id, (record) => recordReviewAttempt(record, selectedOptionId, now));
+    },
+
+    ensureVariant(id, now = new Date()) {
+      const record = ensureLoaded().records.find((item) => item.id === id);
+      if (!record) {
+        return { ok: false, message: '找不到这条错题记录，请返回错题本刷新。' };
+      }
+      const template = findQuestionById(record.templateId);
+      if (!template) {
+        return { ok: false, message: `题目 ${record.templateId} 已不在题库中，请重新选择错题。` };
+      }
+      let next: WrongQuestion;
+      try {
+        next = ensureTaskVariant(record, template, now);
+      } catch (error) {
+        return { ok: false, message: errorMessage(error) };
+      }
+      // 已有快照或按原题作答时不落盘，避免每次进入页面都改写更新时间。
+      return next === record ? OK : replaceRecord(id, () => next);
     },
 
     unlockHint(id, now = new Date()) {

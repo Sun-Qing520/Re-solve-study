@@ -10,7 +10,7 @@ export const WRONG_QUESTION_STATUS_LABELS: Record<WrongQuestionStatus, string> =
 
 export const WRONG_QUESTION_STATUS_DESCRIPTIONS: Record<WrongQuestionStatus, string> = {
   needs_diagnosis: '已记录错题，还没完成错因自评。',
-  needs_practice: '错因已定位，等待完成原题校正练习。',
+  needs_practice: '错因已定位，等待完成本轮复训练习。',
   waiting_review: '当次复训通过，等待后续回测。',
   mastered: '完成全部延迟回测，视为已掌握。',
 };

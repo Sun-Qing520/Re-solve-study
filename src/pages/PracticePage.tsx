@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ERROR_TYPE_LABELS, HINT_KIND_LABELS } from '../data/labels';
 import { findQuestionById } from '../data/questions';
-import type { AttemptKind } from '../types/wrongQuestion';
+import type { AttemptKind, PracticeAttempt } from '../types/wrongQuestion';
 import { canUnlockNextHint, PRACTICE_PASS_NOTICE } from '../lib/reviewFlow';
 import {
   canStartReview,
@@ -10,14 +10,20 @@ import {
   reviewPassedMessage,
   reviewStageLabel,
 } from '../lib/reviewSchedule';
+import { attemptQuestionView, displayQuestionView, isTaskActive, variantModeLabel } from '../lib/variantFlow';
 import { useWrongQuestions } from '../hooks/useWrongQuestions';
 import type { OptionId } from '../types/question';
 import { MathText } from '../components/MathText';
 
 const ATTEMPT_KIND_LABELS: Record<AttemptKind, string> = {
-  practice: '原题复训',
+  practice: '复训',
   review: '延迟回测',
 };
+
+/** 一次作答到底是变式还是原题，以冻结在尝试记录里的快照为准。 */
+function attemptLabel(attempt: PracticeAttempt): string {
+  return `${ATTEMPT_KIND_LABELS[attempt.kind]}·${variantModeLabel(attempt.variant, attempt.kind)}`;
+}
 
 function formatTime(iso: string): string {
   const date = new Date(iso);
@@ -40,6 +46,17 @@ export function PracticePage() {
   const [feedback, setFeedback] = useState<string | null>(null);
 
   const record = records.find((item) => item.id === recordId);
+  const now = new Date();
+  // 任务真正开始（待复训，或回测已到期）才锁定本轮快照；通过后不会提前生成下一轮题面。
+  const taskActive = record ? isTaskActive(record, now) : false;
+
+  useEffect(() => {
+    if (!recordId || !taskActive) {
+      return;
+    }
+    store.ensureVariant(recordId);
+  }, [recordId, taskActive, store]);
+
   if (!record) {
     return (
       <div className="space-y-4">
@@ -65,14 +82,26 @@ export function PracticePage() {
     );
   }
 
-  const now = new Date();
   const isReview = record.status === 'waiting_review';
   const reviewIsDue = canStartReview(record, now);
-  const canAnswer = record.status === 'needs_practice' || reviewIsDue;
   const lastAttempt = record.attempts[record.attempts.length - 1];
+  // 页面题面：进行中的任务用当前快照，否则用本次已完成作答的冻结快照。
+  const displayView = displayQuestionView(record, question, now);
+  // 上一次作答的答案与解析按那次冻结的快照展示，不受下一轮新快照影响。
+  const lastView = lastAttempt ? attemptQuestionView(lastAttempt, question) : displayView;
   const reviewCount = record.attempts.filter((attempt) => attempt.kind === 'review').length;
-  const unlockedHints = question.hints.filter((hint) => hint.level <= record.hintProgress);
+  const unlockedHints = displayView.hints.filter((hint) => hint.level <= record.hintProgress);
   const nextReviewTime = record.dueAt ? formatTime(record.dueAt) : '';
+  const modeKind: AttemptKind = isReview ? 'review' : 'practice';
+  const completedNote = lastAttempt
+    ? lastAttempt.variant
+      ? `已完成：${attemptLabel(lastAttempt)}（种子 ${String(lastAttempt.variant.seed)}，生成于 ${formatTime(lastAttempt.variant.generatedAt)}）`
+      : `已完成：${attemptLabel(lastAttempt)}`
+    : null;
+  const taskNote =
+    record.activeVariant && taskActive
+      ? `${variantModeLabel(record.activeVariant, modeKind)}（种子 ${String(record.activeVariant.seed)}，生成于 ${formatTime(record.activeVariant.generatedAt)}）`
+      : (completedNote ?? variantModeLabel(null, modeKind));
 
   const submit = () => {
     if (!selected) {
@@ -101,14 +130,19 @@ export function PracticePage() {
             ? '错题详情（已掌握）'
             : isReview
               ? '延迟回测'
-              : '原题校正练习'}
+              : '复训练习'}
         </h2>
         <p className="text-xs text-slate-500">
           题模型 {question.id}｜{question.knowledgePoint}｜
           {isReview
             ? `本次为${reviewStageLabel(record.reviewStage)}，回测过程中不提供提示。`
-            : '练习内容为原题本身，参数化变式尚未开放。'}
+            : record.status === 'needs_practice'
+              ? '答对本轮题目后才会安排第一次延迟回测。'
+              : record.status === 'mastered'
+                ? '已完成 1、3、7 天三次回测，以下为最近一次作答记录。'
+                : '这道错题还需要先完成错因自评。'}
         </p>
+        <p className="text-xs text-slate-500">本轮题面：{taskNote}</p>
       </header>
 
       {record.status === 'needs_diagnosis' ? (
@@ -127,7 +161,7 @@ export function PracticePage() {
       {isReview && !reviewIsDue ? (
         <Notice>
           {nextReviewTime
-            ? `回测尚未到期，安排时间是 ${nextReviewTime}。到期后从今日页进入作答，不能提前完成。`
+            ? `回测尚未到期，安排时间是 ${nextReviewTime}。到期后从今日页进入作答；在此之前不会生成或展示下一轮回测题面。`
             : '这条记录还没有排期回测，完成原题复训后会自动安排。'}
         </Notice>
       ) : null}
@@ -137,20 +171,22 @@ export function PracticePage() {
       ) : null}
 
       <section className="rounded-lg border border-slate-200 bg-white px-3 py-3">
-        <p className="text-xs text-slate-500">题干</p>
-        <MathText text={question.stem} className="mt-1 block text-sm leading-6 text-slate-900" />
+        <p className="text-xs text-slate-500">
+          {taskActive || !lastAttempt ? '题干' : '题干（本次已完成的题目）'}
+        </p>
+        <MathText text={displayView.stem} className="mt-1 block text-sm leading-6 text-slate-900" />
       </section>
 
       <fieldset className="rounded-lg border border-slate-200 bg-white px-3 py-3">
         <legend className="px-1 text-sm font-medium text-slate-900">
-          {isReview ? '选择一个选项（回测）' : '选择一个选项'}
+          {taskActive ? (isReview ? '选择一个选项（回测）' : '选择一个选项') : '本题选项（不可作答）'}
         </legend>
         <div className="space-y-1">
-          {question.options.map((option) => (
+          {displayView.options.map((option) => (
             <label
               key={option.id}
               className={`flex min-h-[44px] items-start gap-2 rounded-md border px-3 py-2 text-sm ${
-                canAnswer
+                taskActive
                   ? 'cursor-pointer border-slate-200 text-slate-900 hover:bg-slate-50'
                   : 'cursor-not-allowed border-slate-100 bg-slate-50 text-slate-500'
               }`}
@@ -159,7 +195,7 @@ export function PracticePage() {
                 type="radio"
                 name={`practice-${record.id}`}
                 value={option.id}
-                disabled={!canAnswer}
+                disabled={!taskActive}
                 checked={selected === option.id}
                 onChange={() => {
                   setSelected(option.id);
@@ -181,7 +217,7 @@ export function PracticePage() {
           </p>
         ) : null}
 
-        {canAnswer ? (
+        {taskActive ? (
           <button
             type="button"
             onClick={submit}
@@ -190,7 +226,7 @@ export function PracticePage() {
             {isReview ? '提交回测答案' : '提交答案'}
           </button>
         ) : null}
-        {canAnswer && !lastAttempt ? (
+        {taskActive && !lastAttempt ? (
           <p className="mt-2 text-xs text-slate-500">提交前不显示答案与解析。</p>
         ) : null}
       </fieldset>
@@ -204,13 +240,14 @@ export function PracticePage() {
           }`}
         >
           <p className="text-sm font-semibold text-slate-900">
-            {`${ATTEMPT_KIND_LABELS[lastAttempt.kind]}${lastAttempt.isCorrect ? '答对' : '答错'}`}
+            {`${attemptLabel(lastAttempt)}${lastAttempt.isCorrect ? '答对' : '答错'}`}
           </p>
           <p className="mt-1 text-sm text-slate-800">
-            你选择 {lastAttempt.selectedOptionId}；正确答案：{question.correctOptionId}（
+            你选择 {lastAttempt.selectedOptionId}；正确答案：{lastView.correctOptionId}（
             <MathText
               text={
-                question.options.find((option) => option.id === question.correctOptionId)?.text ?? ''
+                lastView.options.find((option) => option.id === lastView.correctOptionId)?.text ??
+                ''
               }
             />
             ）
@@ -231,12 +268,12 @@ export function PracticePage() {
 
           {!lastAttempt.isCorrect ? (
             <p className="mt-2 text-sm leading-6 text-slate-800">
-              {lastAttempt.selectedOptionId === question.typicalWrongOptionId ? (
-                <MathText text={question.typicalErrorNote} />
+              {lastAttempt.selectedOptionId === lastView.typicalWrongOptionId ? (
+                <MathText text={lastView.typicalErrorNote} />
               ) : (
                 <>
                   {`选项 ${lastAttempt.selectedOptionId} 不是本题记录的典型误选，请对照下方分步解析检查你的思路：`}
-                  <MathText text={question.typicalErrorNote} />
+                  <MathText text={lastView.typicalErrorNote} />
                 </>
               )}
             </p>
@@ -312,9 +349,11 @@ export function PracticePage() {
 
       {record.attempts.length > 0 ? (
         <section className="rounded-lg border border-slate-200 bg-white px-3 py-3">
-          <p className="text-sm font-medium text-slate-900">分步解析</p>
+          <p className="text-sm font-medium text-slate-900">
+            {`分步解析｜${lastAttempt ? attemptLabel(lastAttempt) : '题库原题'}`}
+          </p>
           <ol className="mt-1 space-y-1">
-            {question.solutionSteps.map((step, index) => (
+            {lastView.solutionSteps.map((step, index) => (
               <li key={`${question.id}-step-${index}`} className="text-sm leading-6 text-slate-800">
                 <MathText text={step} />
               </li>
@@ -329,7 +368,7 @@ export function PracticePage() {
           <ul className="mt-2 space-y-1">
             {record.attempts.map((attempt, index) => (
               <li key={attempt.id} className="text-sm text-slate-800">
-                第 {index + 1} 次 {ATTEMPT_KIND_LABELS[attempt.kind]}：选{' '}
+                第 {index + 1} 次 {attemptLabel(attempt)}：选{' '}
                 {attempt.selectedOptionId}，{attempt.isCorrect ? '正确' : '错误'}；
                 {attempt.kind === 'review'
                   ? '回测未使用提示'

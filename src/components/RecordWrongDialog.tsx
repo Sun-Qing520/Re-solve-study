@@ -199,7 +199,7 @@ export function RecordWrongDialog({ question, open, onClose }: RecordWrongDialog
         }
       >
         <p className="text-sm leading-6 text-slate-700">
-          记录已保存在当前浏览器。下一步请完成错因自评，之后才能进入原题校正练习。
+          记录已保存在当前浏览器。下一步请完成错因自评，之后才能进入复训练习。
         </p>
       </Modal>
     </>

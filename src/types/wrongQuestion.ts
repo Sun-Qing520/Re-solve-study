@@ -1,4 +1,5 @@
 import type { ErrorType, OptionId } from './question';
+import type { VariantSnapshot } from './variant';
 
 /**
  * 个人错题记录的状态流转：
@@ -41,6 +42,8 @@ export interface PracticeAttempt {
   readonly hintLevelUsed: HintProgress;
   /** ISO 时间戳。 */
   readonly answeredAt: string;
+  /** 本次作答实际使用的变式快照；按原题作答时没有该字段。 */
+  readonly variant?: VariantSnapshot;
 }
 
 export interface WrongQuestion {
@@ -62,6 +65,8 @@ export interface WrongQuestion {
   readonly attempts: readonly PracticeAttempt[];
   /** 当前这一轮练习已解锁的提示级别，复训通过或回测结束后归零。 */
   readonly hintProgress: HintProgress;
+  /** 当前任务使用的变式快照；未接入变式的题、还没开始任务和已完成任务的记录都没有该字段。 */
+  readonly activeVariant?: VariantSnapshot;
   readonly createdAt: string;
   readonly updatedAt: string;
 }

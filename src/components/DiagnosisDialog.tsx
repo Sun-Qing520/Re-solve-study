@@ -117,7 +117,7 @@ export function DiagnosisDialog({
       </fieldset>
 
       <p className="text-xs leading-5 text-slate-500">
-        确认后状态变为「待复训」，即可开始原题校正练习。
+        确认后状态变为「待复训」，即可开始本轮复训练习。
       </p>
 
       {error ? (

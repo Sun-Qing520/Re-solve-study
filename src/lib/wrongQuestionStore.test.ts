@@ -265,3 +265,139 @@ describe('wrongQuestionStore 恢复', () => {
     expect(reopened.saveFailed).toBe(false);
   });
 });
+
+describe('wrongQuestionStore 变式任务快照', () => {
+  function diagnosed(templateId: string) {
+    const storage = createMemoryStorage();
+    const store = createWrongQuestionStore(storage);
+    store.addRecord({ templateId, originalWrongOptionId: 'A', note: '阶段 4 验收' }, NOW);
+    const added = store.getSnapshot().records[0];
+    if (!added) throw new Error('示例记录应已写入');
+    store.confirmDiagnosis(added.id, 'process_omission', NOW);
+    const record = store.findById(added.id);
+    if (!record) throw new Error('自评后记录应仍存在');
+    return { storage, store, record };
+  }
+
+  it('开始任务时生成快照并立即持久化，刷新后仍是同一道变式', () => {
+    const { storage, store, record } = diagnosed('T02');
+    expect(store.ensureVariant(record.id, LATER).ok).toBe(true);
+    const withVariant = store.findById(record.id);
+    const stem = withVariant?.activeVariant?.stem;
+    expect(stem).toBeDefined();
+
+    const reopened = createWrongQuestionStore(storage).findById(record.id);
+    expect(reopened?.activeVariant?.stem).toBe(stem);
+    expect(reopened?.activeVariant?.generatedAt).toBe(LATER.toISOString());
+  });
+
+  it('重复调用不换题，也不会重复写盘', () => {
+    const { store, record } = diagnosed('T01');
+    store.ensureVariant(record.id, LATER);
+    const first = store.findById(record.id)?.activeVariant;
+    expect(store.ensureVariant(record.id, new Date('2026-12-01T08:00:00.000Z')).ok).toBe(true);
+    expect(store.findById(record.id)?.activeVariant).toEqual(first);
+  });
+
+  it('未接入变式的题目保持原题流程，不写入快照字段', () => {
+    const { storage, store, record } = diagnosed('T03');
+    expect(store.ensureVariant(record.id, LATER)).toEqual({ ok: true, message: null });
+    const stored = loadWrongQuestions(storage).records[0];
+    expect(stored?.id).toBe(record.id);
+    expect('activeVariant' in (stored ?? {})).toBe(false);
+  });
+
+  it('练习通过后清空当前快照，到期的下一轮回测才另取新变式', () => {
+    const { store, record } = diagnosed('T01');
+    store.ensureVariant(record.id, LATER);
+    const snapshot = store.findById(record.id)?.activeVariant;
+    if (!snapshot) throw new Error('应当已生成快照');
+    expect(store.submitAttempt(record.id, snapshot.correctOptionId, LATER).ok).toBe(true);
+
+    const afterPass = store.findById(record.id);
+    expect(afterPass?.status).toBe('waiting_review');
+    expect(afterPass?.activeVariant).toBeUndefined();
+    expect(afterPass?.attempts[0]?.variant?.seed).toBe(snapshot.seed);
+
+    const dueAt = new Date(LATER.getTime() + 86_400_000);
+    const beforeDue = new Date(dueAt.getTime() - 60_000);
+    expect(store.ensureVariant(record.id, beforeDue).ok).toBe(true);
+    expect(store.findById(record.id)?.activeVariant).toBeUndefined();
+
+    expect(store.ensureVariant(record.id, dueAt).ok).toBe(true);
+    expect(store.findById(record.id)?.activeVariant?.stem).not.toBe(snapshot.stem);
+  });
+
+  it('复训通过后刷新不会提前生成回测快照', () => {
+    const { storage, store, record } = diagnosed('T02');
+    store.ensureVariant(record.id, LATER);
+    const snapshot = store.findById(record.id)?.activeVariant;
+    if (!snapshot) throw new Error('应当已生成快照');
+    expect(store.submitAttempt(record.id, snapshot.correctOptionId, LATER).ok).toBe(true);
+
+    const reopened = createWrongQuestionStore(storage);
+    reopened.getSnapshot();
+    const dueAt = new Date(LATER.getTime() + 86_400_000);
+    expect(reopened.ensureVariant(record.id, new Date(dueAt.getTime() - 3_600_000)).ok).toBe(true);
+    expect(reopened.findById(record.id)?.activeVariant).toBeUndefined();
+    expect('activeVariant' in (reopened.findById(record.id) ?? {})).toBe(false);
+  });
+
+  it('回测通过后到再下一次回测到期前不生成快照', () => {
+    const { store, record } = diagnosed('T01');
+    store.ensureVariant(record.id, LATER);
+    const practice = store.findById(record.id)?.activeVariant;
+    if (!practice) throw new Error('应当已生成快照');
+    expect(store.submitAttempt(record.id, practice.correctOptionId, LATER).ok).toBe(true);
+
+    const firstDue = new Date(LATER.getTime() + 86_400_000);
+    expect(store.ensureVariant(record.id, firstDue).ok).toBe(true);
+    const review = store.findById(record.id)?.activeVariant;
+    if (!review) throw new Error('到期后应生成回测快照');
+    expect(store.submitReview(record.id, review.correctOptionId, firstDue).ok).toBe(true);
+
+    const passed = store.findById(record.id);
+    expect(passed?.status).toBe('waiting_review');
+    expect(passed?.reviewStage).toBe(1);
+    expect(passed?.activeVariant).toBeUndefined();
+    const nextDue = new Date(firstDue.getTime() + 3 * 86_400_000);
+    expect(passed?.dueAt).toBe(nextDue.toISOString());
+
+    expect(store.ensureVariant(record.id, new Date(nextDue.getTime() - 60_000)).ok).toBe(true);
+    expect(store.findById(record.id)?.activeVariant).toBeUndefined();
+    expect(store.ensureVariant(record.id, nextDue).ok).toBe(true);
+    expect(store.findById(record.id)?.activeVariant?.stem).not.toBe(review.stem);
+  });
+
+  it('回测答错后退回待复训，重试与刷新仍是同一道题', () => {
+    const { storage, store, record } = diagnosed('T02');
+    store.ensureVariant(record.id, LATER);
+    const practice = store.findById(record.id)?.activeVariant;
+    if (!practice) throw new Error('应当已生成快照');
+    expect(store.submitAttempt(record.id, practice.correctOptionId, LATER).ok).toBe(true);
+
+    const dueAt = new Date(LATER.getTime() + 86_400_000);
+    expect(store.ensureVariant(record.id, dueAt).ok).toBe(true);
+    const review = store.findById(record.id)?.activeVariant;
+    if (!review) throw new Error('到期后应生成回测快照');
+    const wrongOption = review.correctOptionId === 'A' ? 'B' : 'A';
+    expect(store.submitReview(record.id, wrongOption, dueAt).ok).toBe(true);
+
+    const failed = store.findById(record.id);
+    expect(failed?.status).toBe('needs_practice');
+    expect(failed?.activeVariant).toEqual(review);
+
+    expect(store.ensureVariant(record.id, new Date(dueAt.getTime() + 3_600_000)).ok).toBe(true);
+    expect(store.findById(record.id)?.activeVariant).toEqual(review);
+
+    const reopened = createWrongQuestionStore(storage);
+    reopened.getSnapshot();
+    expect(reopened.ensureVariant(record.id, new Date(dueAt.getTime() + 7_200_000)).ok).toBe(true);
+    expect(reopened.findById(record.id)?.activeVariant?.seed).toBe(review.seed);
+  });
+
+  it('找不到记录时返回可读提示', () => {
+    const { store } = diagnosed('T02');
+    expect(store.ensureVariant('missing-id', LATER).ok).toBe(false);
+  });
+});

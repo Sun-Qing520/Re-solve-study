@@ -1,6 +1,14 @@
 import { findQuestionById } from '../data/questions';
-import { ERROR_TYPES, OPTION_IDS } from '../types/question';
-import type { ErrorType, OptionId } from '../types/question';
+import { ERROR_TYPES, HINT_KINDS, OPTION_IDS, VARIANT_KINDS } from '../types/question';
+import type {
+  ErrorType,
+  HintLevel,
+  OptionId,
+  QuestionHint,
+  QuestionOption,
+  VariantKind,
+} from '../types/question';
+import type { VariantSnapshot } from '../types/variant';
 import {
   ATTEMPT_KINDS,
   LEGACY_ATTEMPT_KIND,
@@ -16,7 +24,6 @@ export const LEGACY_STORAGE_KEY = 'zai-hui-yi-ti/wrong-questions/v1';
 export const CORRUPT_BACKUP_KEY = `${STORAGE_KEY}.corrupt-backup`;
 export const STORAGE_VERSION = 2;
 export const LEGACY_STORAGE_VERSION = 1;
-
 function backupKeyFor(key: string): string {
   return `${key}.corrupt-backup`;
 }
@@ -88,11 +95,119 @@ function parseAttemptKind(value: unknown): AttemptKind | null {
     : null;
 }
 
-function parseAttempt(value: unknown): PracticeAttempt | null {
+/**
+ * 变式快照的读回校验：结构必须与生成器输出完全一致，且属于同一道题。
+ * 任何缺字段、选项被截断、题号对不上的情况都判定为不可识别，
+ * 由调用方跳过整条记录，绝不退化成“按原题展示”以免历史解析与答案错位。
+ */
+function parseVariantSnapshot(value: unknown, templateId: string): VariantSnapshot | null {
   if (!isPlainObject(value)) {
     return null;
   }
-  const { id, selectedOptionId, isCorrect, kind, hintLevelUsed, answeredAt } = value;
+  const {
+    templateId: sourceId,
+    kind,
+    seed,
+    params,
+    stem,
+    options,
+    correctOptionId,
+    typicalWrongOptionId,
+    typicalErrorNote,
+    hints,
+    solutionSteps,
+    generatedAt,
+  } = value;
+  if (sourceId !== templateId) {
+    return null;
+  }
+  if (typeof kind !== 'string' || !(VARIANT_KINDS as readonly string[]).includes(kind)) {
+    return null;
+  }
+  if (!isCount(seed) || !isNonEmptyString(generatedAt) || !isPlainObject(params)) {
+    return null;
+  }
+  if (!isNonEmptyString(stem) || !isNonEmptyString(typicalErrorNote)) {
+    return null;
+  }
+  if (!Array.isArray(options) || options.length !== OPTION_IDS.length) {
+    return null;
+  }
+  const parsedOptions: QuestionOption[] = [];
+  for (const [index, option] of options.entries()) {
+    const expectedId: OptionId = OPTION_IDS[index] ?? 'A';
+    if (!isPlainObject(option) || option.id !== expectedId || !isNonEmptyString(option.text)) {
+      return null;
+    }
+    parsedOptions.push({ id: expectedId, text: option.text });
+  }
+  if (new Set(parsedOptions.map((option) => option.text)).size !== parsedOptions.length) {
+    return null;
+  }
+  if (
+    !isOptionId(correctOptionId) ||
+    !isOptionId(typicalWrongOptionId) ||
+    correctOptionId === typicalWrongOptionId
+  ) {
+    return null;
+  }
+  if (!Array.isArray(hints) || hints.length !== HINT_KINDS.length) {
+    return null;
+  }
+  const parsedHints: QuestionHint[] = [];
+  for (const [index, hint] of hints.entries()) {
+    if (
+      !isPlainObject(hint) ||
+      hint.level !== index + 1 ||
+      hint.kind !== HINT_KINDS[index] ||
+      !isNonEmptyString(hint.text)
+    ) {
+      return null;
+    }
+    parsedHints.push({
+      level: (index + 1) as HintLevel,
+      kind: HINT_KINDS[index] ?? 'concept',
+      text: hint.text,
+    });
+  }
+  if (
+    !Array.isArray(solutionSteps) ||
+    solutionSteps.length < 2 ||
+    !solutionSteps.every((step) => isNonEmptyString(step))
+  ) {
+    return null;
+  }
+  const paramEntries = Object.entries(params);
+  if (
+    !paramEntries.every(
+      (entry): entry is [string, string | number] =>
+        typeof entry[1] === 'string' || typeof entry[1] === 'number',
+    )
+  ) {
+    return null;
+  }
+
+  return {
+    templateId,
+    kind: kind as VariantKind,
+    seed,
+    params: Object.fromEntries(paramEntries),
+    stem,
+    options: parsedOptions,
+    correctOptionId,
+    typicalWrongOptionId,
+    typicalErrorNote,
+    hints: parsedHints as [QuestionHint, QuestionHint, QuestionHint],
+    solutionSteps: solutionSteps as string[],
+    generatedAt,
+  };
+}
+
+function parseAttempt(value: unknown, templateId: string): PracticeAttempt | null {
+  if (!isPlainObject(value)) {
+    return null;
+  }
+  const { id, selectedOptionId, isCorrect, kind, hintLevelUsed, answeredAt, variant } = value;
   if (!isNonEmptyString(id) || !isOptionId(selectedOptionId) || typeof isCorrect !== 'boolean') {
     return null;
   }
@@ -103,7 +218,22 @@ function parseAttempt(value: unknown): PracticeAttempt | null {
   if (!isHintProgress(hintLevelUsed) || !isNonEmptyString(answeredAt)) {
     return null;
   }
-  return { id, selectedOptionId, isCorrect, kind: parsedKind, hintLevelUsed, answeredAt };
+  if (variant === undefined) {
+    return { id, selectedOptionId, isCorrect, kind: parsedKind, hintLevelUsed, answeredAt };
+  }
+  const parsedVariant = parseVariantSnapshot(variant, templateId);
+  if (!parsedVariant) {
+    return null;
+  }
+  return {
+    id,
+    selectedOptionId,
+    isCorrect,
+    kind: parsedKind,
+    hintLevelUsed,
+    answeredAt,
+    variant: parsedVariant,
+  };
 }
 
 /** 单条记录的合法性判定；不合法返回 null，由调用方统计并跳过。 */
@@ -123,6 +253,7 @@ export function parseWrongQuestion(value: unknown): WrongQuestion | null {
     recurrenceCount,
     attempts,
     hintProgress,
+    activeVariant,
     createdAt,
     updatedAt,
   } = value;
@@ -152,9 +283,17 @@ export function parseWrongQuestion(value: unknown): WrongQuestion | null {
   if (!Array.isArray(attempts) || !isNonEmptyString(createdAt) || !isNonEmptyString(updatedAt)) {
     return null;
   }
+  // 第 2 版之前的记录没有快照字段：缺键就继续缺键，不给历史记录补一个空快照。
+  let currentVariant: VariantSnapshot | undefined;
+  if (activeVariant !== undefined) {
+    currentVariant = parseVariantSnapshot(activeVariant, templateId) ?? undefined;
+    if (!currentVariant) {
+      return null;
+    }
+  }
   const parsedAttempts: PracticeAttempt[] = [];
   for (const attempt of attempts) {
-    const parsed = parseAttempt(attempt);
+    const parsed = parseAttempt(attempt, templateId);
     if (!parsed) {
       return null;
     }
@@ -173,6 +312,7 @@ export function parseWrongQuestion(value: unknown): WrongQuestion | null {
     recurrenceCount,
     attempts: parsedAttempts,
     hintProgress,
+    ...(currentVariant ? { activeVariant: currentVariant } : {}),
     createdAt,
     updatedAt,
   };

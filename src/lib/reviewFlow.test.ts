@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { findQuestionById } from '../data/questions';
+import { OPTION_IDS } from '../types/question';
 import type { OptionId, QuestionTemplate } from '../types/question';
+import type { VariantSnapshot } from '../types/variant';
 import type { WrongQuestion } from '../types/wrongQuestion';
 import {
   canEnterPractice,
@@ -14,6 +16,9 @@ import {
   updateDiagnosis,
   validateNewWrongQuestion,
 } from './reviewFlow';
+import { reviewDueAt } from './reviewSchedule';
+import { ensureTaskVariant } from './variantFlow';
+import { generateVariant } from './variants/index';
 
 const NOW = new Date('2026-11-24T09:00:00.000Z');
 const LATER = new Date('2026-11-24T09:05:00.000Z');
@@ -22,6 +27,11 @@ let idSeed = 0;
 function idFactory(): string {
   idSeed += 1;
   return `fake-id-${idSeed}`;
+}
+
+/** 取一个与给定选项不同的选项编号。 */
+function otherOption(id: OptionId): OptionId {
+  return OPTION_IDS.find((optionId) => optionId !== id) ?? 'A';
 }
 
 function question(id: string): QuestionTemplate {
@@ -388,5 +398,125 @@ describe('回测调度', () => {
     expect(reentered.hintProgress).toBe(1);
     expect(reentered.attempts[reentered.attempts.length - 1]?.hintLevelUsed).toBe(0);
     expect(canUnlockNextHint(reentered)).toBe(true);
+  });
+});
+
+describe('变式快照参与判分', () => {
+  const T01 = question('T01'); // 原题正确答案 B
+  /** 找一个把正确项排到非 B 位置的种子，用来证明判分依据是快照而不是原题。 */
+  function snapshotWithShiftedAnswer(): VariantSnapshot {
+    for (let seed = 0; seed < 500; seed += 1) {
+      const snapshot = generateVariant('T01', seed, NOW);
+      if (snapshot.correctOptionId !== T01.correctOptionId) {
+        return snapshot;
+      }
+    }
+    throw new Error('未找到选项位置发生变化的种子');
+  }
+
+  function variantRecord(snapshot: VariantSnapshot) {
+    const created = createWrongQuestion(
+      { templateId: 'T01', originalWrongOptionId: T01.typicalWrongOptionId, note: '变式复训' },
+      T01,
+      NOW,
+      idFactory,
+    );
+    return { ...updateDiagnosis(created, 'process_omission', LATER), activeVariant: snapshot };
+  }
+
+  it('练习按快照的正确选项判分，而不是原题', () => {
+    const snapshot = snapshotWithShiftedAnswer();
+    const record = variantRecord(snapshot);
+    const wrong = recordAttempt(record, T01.correctOptionId, PASS, idFactory);
+    expect(wrong.attempts[0]?.isCorrect).toBe(false);
+    expect(wrong.status).toBe('needs_practice');
+
+    const right = recordAttempt(wrong, snapshot.correctOptionId, LATER, idFactory);
+    expect(right.attempts[1]?.isCorrect).toBe(true);
+    expect(right.status).toBe('waiting_review');
+  });
+
+  it('尝试记录冻结当时使用的快照', () => {
+    const snapshot = snapshotWithShiftedAnswer();
+    const record = recordAttempt(variantRecord(snapshot), snapshot.correctOptionId, PASS, idFactory);
+    expect(record.attempts[0]?.variant).toEqual(snapshot);
+  });
+
+  it('答错重试沿用同一份快照，通过后当前快照被清空', () => {
+    const snapshot = snapshotWithShiftedAnswer();
+    const first = recordAttempt(variantRecord(snapshot), T01.correctOptionId, PASS, idFactory);
+    expect(first.activeVariant).toEqual(snapshot);
+    expect(first.hintProgress).toBe(1);
+
+    const passed = recordAttempt(first, snapshot.correctOptionId, LATER, idFactory);
+    expect(passed.activeVariant).toBeUndefined();
+    expect(passed.attempts.map((attempt) => attempt.variant?.seed)).toEqual([
+      snapshot.seed,
+      snapshot.seed,
+    ]);
+    expect(passed.dueAt).toBe(reviewDueAt(0, LATER));
+  });
+
+  it('回测按快照判分，通过后仍按 1、3、7 天排期', () => {
+    const snapshot = snapshotWithShiftedAnswer();
+    const practiced = recordAttempt(variantRecord(snapshot), snapshot.correctOptionId, PASS, idFactory);
+    expect(practiced.dueAt).toBe(reviewDueAt(0, PASS));
+    expect(practiced.activeVariant).toBeUndefined();
+
+    const withReviewVariant = { ...practiced, activeVariant: snapshot };
+    const reviewed = recordReviewAttempt(withReviewVariant, snapshot.correctOptionId, dayAfter(PASS, 1), idFactory);
+    expect(reviewed.status).toBe('waiting_review');
+    expect(reviewed.reviewStage).toBe(1);
+    expect(reviewed.dueAt).toBe(reviewDueAt(1, dayAfter(PASS, 1)));
+    expect(reviewed.attempts[1]?.kind).toBe('review');
+    expect(reviewed.attempts[1]?.hintLevelUsed).toBe(0);
+    expect(reviewed.attempts[1]?.variant).toEqual(snapshot);
+    expect(reviewed.activeVariant).toBeUndefined();
+  });
+
+  it('回测答错保留快照并累计复发，重试仍是同一道题', () => {
+    const snapshot = snapshotWithShiftedAnswer();
+    const practiced = recordAttempt(variantRecord(snapshot), snapshot.correctOptionId, PASS, idFactory);
+    const failed = recordReviewAttempt(
+      { ...practiced, activeVariant: snapshot },
+      otherOption(snapshot.correctOptionId),
+      dayAfter(PASS, 1),
+      idFactory,
+    );
+    expect(failed.status).toBe('needs_practice');
+    expect(failed.reviewStage).toBe(0);
+    expect(failed.dueAt).toBeNull();
+    expect(failed.recurrenceCount).toBe(1);
+    expect(failed.activeVariant).toEqual(snapshot);
+    expect(failed.attempts).toHaveLength(2);
+    expect(failed.attempts.map((attempt) => attempt.variant?.seed)).toEqual([snapshot.seed, snapshot.seed]);
+
+    const again = ensureTaskVariant(failed, T01, dayAfter(PASS, 1));
+    expect(again).toBe(failed);
+    const repaired = recordAttempt(again, snapshot.correctOptionId, dayAfter(PASS, 2), idFactory);
+    expect(repaired.status).toBe('waiting_review');
+    expect(repaired.dueAt).toBe(reviewDueAt(0, dayAfter(PASS, 2)));
+    expect(repaired.recurrenceCount).toBe(1);
+    expect(repaired.attempts.map((attempt) => attempt.variant?.seed)).toEqual([
+      snapshot.seed,
+      snapshot.seed,
+      snapshot.seed,
+    ]);
+  });
+
+  it('历史尝试的快照不会随后续生成而改变', () => {
+    const snapshot = snapshotWithShiftedAnswer();
+    const passed = recordAttempt(variantRecord(snapshot), snapshot.correctOptionId, PASS, idFactory);
+    const nextTask = ensureTaskVariant(passed, T01, dayAfter(PASS, 1));
+    expect(nextTask.attempts[0]?.variant).toEqual(snapshot);
+    expect(nextTask.activeVariant?.stem).not.toBe(snapshot.stem);
+  });
+
+  it('没有快照的记录仍按原题判分', () => {
+    const record = readyForPractice(T01);
+    expect(record.activeVariant).toBeUndefined();
+    const passed = recordAttempt(record, T01.correctOptionId, PASS, idFactory);
+    expect(passed.attempts[0]?.isCorrect).toBe(true);
+    expect(passed.attempts[0]?.variant).toBeUndefined();
   });
 });

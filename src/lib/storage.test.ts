@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { WrongQuestion } from '../types/wrongQuestion';
+import type { VariantSnapshot } from '../types/variant';
+import { generateVariant } from './variants/index';
+import { validateVariant } from './variants/validate';
 import {
   LEGACY_STORAGE_KEY,
   STORAGE_KEY,
@@ -265,5 +268,105 @@ describe('阶段 2 数据迁移', () => {
     const result = loadWrongQuestions(storage);
     expect(result.records.map((record) => record.id)).toEqual(['wq-1']);
     expect(result.problem).toBeNull();
+  });
+});
+
+describe('变式快照的本地数据兼容', () => {
+  const snapshot = generateVariant('T02', 42, new Date('2026-11-24T09:00:00.000Z'));
+
+  it('当前任务快照与尝试快照原样读回', () => {
+    const storage = createMemoryStorage();
+    const record: WrongQuestion = {
+      ...VALID,
+      templateId: 'T02',
+      activeVariant: snapshot,
+      attempts: [
+        {
+          id: 'at-0',
+          selectedOptionId: 'A',
+          isCorrect: false,
+          kind: 'practice',
+          hintLevelUsed: 0,
+          answeredAt: '2026-11-24T08:55:00.000Z',
+          variant: snapshot,
+        },
+        ...VALID.attempts,
+      ],
+    };
+    expect(saveWrongQuestions([record], storage)).toBe(true);
+    const restored = loadWrongQuestions(storage).records[0];
+    expect(restored?.activeVariant).toEqual(snapshot);
+    expect(restored?.attempts[0]?.variant).toEqual(snapshot);
+    expect(restored?.attempts[1]?.variant).toBeUndefined();
+  });
+
+  it('缺少快照字段的旧记录照常解析，且不会被补上空键', () => {
+    const storage = createMemoryStorage();
+    saveWrongQuestions([VALID], storage);
+    const restored = loadWrongQuestions(storage).records[0];
+    expect(restored?.id).toBe('wq-1');
+    expect(restored?.activeVariant).toBeUndefined();
+    expect('activeVariant' in (restored ?? {})).toBe(false);
+    expect(loadWrongQuestions(storage).problem).toBeNull();
+  });
+
+  it('快照结构损坏时跳过该条记录并说明数量', () => {
+    const storage = createMemoryStorage();
+    saveWrongQuestions(
+      [
+        { ...VALID, templateId: 'T02', activeVariant: { ...snapshot, options: snapshot.options.slice(0, 3) } },
+        VALID,
+      ],
+      storage,
+    );
+    const result = loadWrongQuestions(storage);
+    expect(result.records.map((record) => record.id)).toEqual(['wq-1']);
+    expect(result.problem).toContain('1');
+  });
+
+  it('快照题号与记录题号不一致时跳过该条记录', () => {
+    const storage = createMemoryStorage();
+    saveWrongQuestions(
+      [{ ...VALID, templateId: 'T02', activeVariant: { ...snapshot, templateId: 'T01' } }],
+      storage,
+    );
+    const result = loadWrongQuestions(storage);
+    expect(result.records).toEqual([]);
+    expect(result.problem).toContain('1');
+  });
+
+  it('尝试记录里的快照损坏时同样跳过，不静默改成原题解析', () => {
+    const storage = createMemoryStorage();
+    saveWrongQuestions(
+      [
+        {
+          ...VALID,
+          templateId: 'T02',
+          attempts: [
+            {
+              id: 'at-1',
+              selectedOptionId: 'A',
+              isCorrect: false,
+              kind: 'practice',
+              hintLevelUsed: 0,
+              answeredAt: '2026-11-24T09:00:00.000Z',
+              variant: { ...snapshot, correctOptionId: 'E' } as unknown as VariantSnapshot,
+            },
+          ],
+        },
+      ],
+      storage,
+    );
+    const result = loadWrongQuestions(storage);
+    expect(result.records).toEqual([]);
+    expect(result.problem).toContain('1');
+  });
+
+  it('快照经往返后仍与原内容完全一致（题面不会被改写）', () => {
+    const storage = createMemoryStorage();
+    saveWrongQuestions([{ ...VALID, templateId: 'T02', activeVariant: snapshot }], storage);
+    const restored = loadWrongQuestions(storage).records[0]?.activeVariant;
+    expect(restored).toEqual(snapshot);
+    expect(validateVariant(restored ?? snapshot)).toEqual([]);
   });
 });

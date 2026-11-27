@@ -11,6 +11,7 @@ import { useWrongQuestions } from '../hooks/useWrongQuestions';
 import { canStartReview, reviewStageLabel } from '../lib/reviewSchedule';
 import { countByStatus, filterRecords, WRONG_QUESTION_FILTERS } from '../lib/reviewStats';
 import type { WrongQuestionFilter } from '../lib/reviewStats';
+import { isTaskActive, variantModeLabel } from '../lib/variantFlow';
 import type { WrongQuestion } from '../types/wrongQuestion';
 
 /** 演示数据条数由构造器本身给出，避免文案与实现脱节。 */
@@ -200,6 +201,16 @@ export function WrongBookPage() {
             if (!question) {
               return null;
             }
+            // 进行中的任务看本轮快照；任务未开始或已结束时看最近一次作答的题面，
+            // 避免把提前生成的下一轮回测题面泄露出来。
+            const taskActive = isTaskActive(record, now);
+            const lastAttempt = record.attempts[record.attempts.length - 1];
+            const shownVariant = taskActive ? record.activeVariant : lastAttempt?.variant;
+            const shownKind = taskActive
+              ? record.status === 'waiting_review'
+                ? 'review'
+                : 'practice'
+              : (lastAttempt?.kind ?? 'practice');
             return (
               <li key={record.id}>
                 <article className="space-y-2 rounded-lg border border-slate-200 bg-white px-3 py-3">
@@ -251,11 +262,44 @@ export function WrongBookPage() {
                         <dd>{record.recurrenceCount} 次</dd>
                       </>
                     ) : null}
+                    <dt className="text-xs text-slate-500">本轮题面</dt>
+                    <dd>
+                      {variantModeLabel(shownVariant, shownKind)}
+                      {shownVariant ? `（种子 ${String(shownVariant.seed)}）` : ''}
+                      {shownVariant && !taskActive ? '（最近一次作答）' : ''}
+                    </dd>
                     <dt className="text-xs text-slate-500">备注</dt>
                     <dd>{record.note || '（无）'}</dd>
                     <dt className="text-xs text-slate-500">更新时间</dt>
                     <dd>{formatTime(record.updatedAt)}</dd>
                   </dl>
+
+                  {shownVariant ? (
+                    <details className="rounded-md border border-slate-200 bg-slate-50">
+                      <summary className="min-h-[44px] cursor-pointer px-3 py-2 text-sm font-medium text-slate-800">
+                        {taskActive ? '查看本轮变式题面' : '查看最近一次作答的变式题面'}
+                      </summary>
+                      <div className="space-y-2 border-t border-slate-200 px-3 py-3">
+                        <MathText
+                          text={shownVariant.stem}
+                          className="block text-sm leading-6 text-slate-900"
+                        />
+                        <ol className="space-y-1">
+                          {shownVariant.options.map((option) => (
+                            <li key={option.id} className="flex gap-2 text-sm text-slate-900">
+                              <span className="shrink-0 font-medium text-slate-500">
+                                {option.id}.
+                              </span>
+                              <MathText text={option.text} className="min-w-0 flex-1" />
+                            </li>
+                          ))}
+                        </ol>
+                        <p className="text-xs text-slate-500">
+                          答案与分步解析在练习页提交后显示，提交前不透露。
+                        </p>
+                      </div>
+                    </details>
+                  ) : null}
 
                   <div className="flex flex-wrap gap-2">
                     <button
