@@ -1,18 +1,28 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { DiagnosisDialog } from '../components/DiagnosisDialog';
 import { DemoBadge } from '../components/DemoBadge';
 import { MathText } from '../components/MathText';
-import { ERROR_TYPE_LABELS, WRONG_QUESTION_STATUS_DESCRIPTIONS, WRONG_QUESTION_STATUS_LABELS } from '../data/labels';
-import { createDemoRecords } from '../data/demoRecords';
+import {
+  AsideBlock,
+  PageHeading,
+  WorkbenchPage,
+} from '../components/Workbench';
+import {
+  ERROR_TYPE_LABELS,
+  WRONG_QUESTION_STATUS_DESCRIPTIONS,
+  WRONG_QUESTION_STATUS_LABELS,
+} from '../data/labels';
+import { createDemoRecords, isDemoRecord } from '../data/demoRecords';
 import { findQuestionById } from '../data/questions';
 import { useWrongQuestions } from '../hooks/useWrongQuestions';
 import { canStartReview, reviewStageLabel } from '../lib/reviewSchedule';
 import { countByStatus, filterRecords, WRONG_QUESTION_FILTERS } from '../lib/reviewStats';
 import type { WrongQuestionFilter } from '../lib/reviewStats';
 import { isTaskActive, variantModeLabel } from '../lib/variantFlow';
-import type { WrongQuestion } from '../types/wrongQuestion';
+import { isVariantTemplateId } from '../lib/variants/index';
+import type { WrongQuestion, WrongQuestionStatus } from '../types/wrongQuestion';
 
 /** 演示数据条数由构造器本身给出，避免文案与实现脱节。 */
 const DEMO_RECORD_COUNT = createDemoRecords(new Date()).length;
@@ -24,6 +34,13 @@ const FILTER_LABELS: Record<WrongQuestionFilter, string> = {
   waiting_review: '待回测',
   mastered: '已掌握',
 };
+
+const STATUS_ORDER: readonly WrongQuestionStatus[] = [
+  'needs_diagnosis',
+  'needs_practice',
+  'waiting_review',
+  'mastered',
+];
 
 function formatTime(iso: string): string {
   const date = new Date(iso);
@@ -59,6 +76,30 @@ function actionLabel(record: WrongQuestion, now: Date): string {
   return '查看掌握记录';
 }
 
+/** 本轮题面的说明：没有快照时不要用「原题」掩盖即将生成的变式。 */
+function taskSurfaceLabel(record: WrongQuestion, now: Date, templateId: string): string {
+  const taskActive = isTaskActive(record, now);
+  const lastAttempt = record.attempts[record.attempts.length - 1];
+  const shownVariant = taskActive ? record.activeVariant : lastAttempt?.variant;
+  const shownKind = taskActive
+    ? record.status === 'waiting_review'
+      ? 'review'
+      : 'practice'
+    : (lastAttempt?.kind ?? 'practice');
+
+  if (shownVariant) {
+    const base = `${variantModeLabel(shownVariant, shownKind)}（种子 ${String(shownVariant.seed)}）`;
+    return taskActive ? base : `${base}（最近一次作答）`;
+  }
+  if (record.status === 'needs_diagnosis') {
+    return '完成错因自评后进入复训';
+  }
+  if (isVariantTemplateId(templateId) && (taskActive || record.status === 'waiting_review')) {
+    return '进入本轮任务时生成变式';
+  }
+  return variantModeLabel(null, shownKind);
+}
+
 export function WrongBookPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -67,8 +108,22 @@ export function WrongBookPage() {
   const [confirmDemo, setConfirmDemo] = useState(false);
   const [announcement, setAnnouncement] = useState<string | null>(null);
 
+  const wantsDemo = searchParams.get('demo') === '1';
+  useEffect(() => {
+    if (!wantsDemo) {
+      return;
+    }
+    const next = new URLSearchParams(searchParams);
+    next.delete('demo');
+    setSearchParams(next, { replace: true });
+    if (records.length === 0) {
+      setConfirmDemo(true);
+    }
+  }, [wantsDemo, searchParams, setSearchParams, records.length]);
+
   const now = new Date();
   const counts = countByStatus(records);
+  const demoCount = records.filter(isDemoRecord).length;
   const paramFilter = searchParams.get('filter');
   const filter: WrongQuestionFilter = isFilter(paramFilter) ? paramFilter : 'all';
   const focusId = searchParams.get('focus');
@@ -132,102 +187,212 @@ export function WrongBookPage() {
   }
 
   return (
-    <div className="space-y-4">
-      <header className="space-y-1">
-        <div className="flex items-center gap-2">
-          <h2 className="text-base font-semibold text-slate-900">错题本</h2>
-          <DemoBadge />
-        </div>
-        <p className="text-sm text-slate-600">
-          当前浏览器中共有 {records.length} 条错题记录，数据只保存在这台设备的这个浏览器里。
-        </p>
-      </header>
+    <WorkbenchPage
+      aside={
+        <>
+          <AsideBlock title="状态说明">
+            <ul className="space-y-1.5">
+              {STATUS_ORDER.map((status) => (
+                <li key={status}>
+                  <span className="font-medium text-ink/75">
+                    {WRONG_QUESTION_STATUS_LABELS[status]}
+                  </span>
+                  <span className="block text-[12px] leading-5 text-ink/45">
+                    {WRONG_QUESTION_STATUS_DESCRIPTIONS[status]}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2 text-[12px] leading-5 text-ink/40">
+              当天复训通过只算「当次复训通过」，完成 1、3、7 天三次回测才称已掌握。
+            </p>
+          </AsideBlock>
+
+          <AsideBlock title="我的数据">
+            <p>错题、状态与全部尝试只保存在当前浏览器；清理浏览器数据会丢失，不会跨设备同步。</p>
+            <div className="mt-3 flex flex-col items-stretch gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDemo(true)}
+                className="inline-flex min-h-[44px] items-center justify-center border border-ink/30 px-4 text-[15px] font-medium text-ink hover:border-ink hover:bg-mist"
+              >
+                载入演示数据
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmClear(true)}
+                disabled={records.length === 0}
+                className="inline-flex min-h-[44px] items-center justify-center border border-signal bg-signal px-4 text-[15px] font-medium text-ink hover:bg-signal/85 disabled:cursor-not-allowed disabled:border-ink/15 disabled:bg-ink/5 disabled:text-ink/35"
+              >
+                恢复空白数据
+              </button>
+            </div>
+            {records.length === 0 ? (
+              <p className="mt-2 text-[12px] leading-5 text-ink/40">
+                当前没有记录，「恢复空白数据」暂时不可用。
+              </p>
+            ) : null}
+          </AsideBlock>
+        </>
+      }
+    >
+      <PageHeading
+        kicker="错题本 · 本地记录"
+        title="错题本"
+        lead={`当前浏览器中共有 ${records.length} 条错题记录。每条记录都对应一个明确状态与下一步行动。`}
+        meta={
+          <>
+            {demoCount > 0 ? (
+              <>
+                <DemoBadge />
+                <span>其中 {demoCount} 条为演示记录</span>
+              </>
+            ) : (
+              <span>数据只保存在这台设备的这个浏览器里</span>
+            )}
+          </>
+        }
+      />
 
       {problem ? (
-        <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+        <p
+          role="alert"
+          className="mt-5 border-l-2 border-signal py-2 pl-3 text-[14px] leading-6 text-ink"
+        >
           {problem}
         </p>
       ) : null}
       {saveFailed ? (
-        <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+        <p
+          role="alert"
+          className="mt-3 border-l-2 border-signal py-2 pl-3 text-[14px] leading-6 text-ink"
+        >
           本地存储写入失败，刷新页面后这些改动可能不会保留。
         </p>
       ) : null}
       {announcement ? (
-        <p role="status" className="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700">
+        <p
+          role="status"
+          className="mt-3 border-l-2 border-ink/30 bg-mist/60 py-2 pl-3 text-[14px] leading-6 text-ink/75"
+        >
           {announcement}
         </p>
       ) : null}
 
-      <div role="group" aria-label="按状态筛选" className="flex flex-wrap gap-1">
+      <div
+        role="group"
+        aria-label="按状态筛选"
+        className="mt-7 flex flex-wrap items-center gap-x-6 border-y border-ink/15 py-1"
+      >
         {WRONG_QUESTION_FILTERS.map((item) => {
           const count = item === 'all' ? records.length : counts[item];
+          const isActive = item === filter;
           return (
             <button
               key={item}
               type="button"
-              aria-pressed={item === filter}
+              aria-pressed={isActive}
               onClick={() => applyFilter(item)}
-              className={`min-h-[44px] rounded-md border px-3 text-sm font-medium ${
-                item === filter
-                  ? 'border-slate-800 bg-slate-800 text-white'
-                  : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+              className={`min-h-[44px] text-[15px] hover:text-ink ${
+                isActive ? 'text-ink' : 'text-ink/55'
               }`}
             >
-              {FILTER_LABELS[item]}（{count}）
+              <span className={`note-underline ${isActive ? 'is-current font-semibold' : ''}`}>
+                {FILTER_LABELS[item]}
+                <span className="ml-1 align-super text-[11px] text-ink/40">{count}</span>
+              </span>
             </button>
           );
         })}
       </div>
 
       {visible.length === 0 ? (
-        <div className="space-y-2 rounded-lg border border-slate-200 bg-white px-3 py-4">
-          <p className="text-sm text-slate-700">
-            {records.length === 0
-              ? '还没有录入错题。打开题模型库，展开题目后点「我曾做错这道题」。'
-              : `当前筛选「${FILTER_LABELS[filter]}」下没有记录。`}
-          </p>
-          <Link
-            to="/bank"
-            className="inline-flex min-h-[44px] items-center rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-100"
-          >
-            去题模型库
-          </Link>
+        <div className="mt-6 border border-ink/15">
+          <div className="border-b border-ink/10 bg-mist/60 px-4 py-2.5">
+            <h3 className="font-kai text-[15px] leading-6">
+              {records.length === 0 ? '还没有录入错题' : `「${FILTER_LABELS[filter]}」下没有记录`}
+            </h3>
+          </div>
+          <div className="px-4 py-4">
+            <p className="text-[15px] leading-7 text-ink/70">
+              {records.length === 0
+                ? '打开题模型库，展开题目后点「我曾做错这道题」，录入一条真实错题。'
+                : '可以先查看全部记录，或换一个状态筛选。'}
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {records.length === 0 ? (
+                <Link
+                  to="/bank"
+                  className="inline-flex min-h-[44px] items-center justify-center border border-ink bg-ink px-4 text-[15px] font-medium text-paper hover:bg-ink/80"
+                >
+                  去题模型库
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => applyFilter('all')}
+                  className="inline-flex min-h-[44px] items-center justify-center border border-ink bg-ink px-4 text-[15px] font-medium text-paper hover:bg-ink/80"
+                >
+                  查看全部记录
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setConfirmDemo(true)}
+                className="inline-flex min-h-[44px] items-center justify-center border border-ink/30 px-4 text-[15px] font-medium text-ink hover:border-ink hover:bg-mist"
+              >
+                载入演示数据
+              </button>
+            </div>
+          </div>
         </div>
       ) : (
-        <ul className="space-y-2">
+        <ul className="mt-2">
           {visible.map((record) => {
             const question = findQuestionById(record.templateId);
             if (!question) {
               return null;
             }
-            // 进行中的任务看本轮快照；任务未开始或已结束时看最近一次作答的题面，
-            // 避免把提前生成的下一轮回测题面泄露出来。
             const taskActive = isTaskActive(record, now);
             const lastAttempt = record.attempts[record.attempts.length - 1];
             const shownVariant = taskActive ? record.activeVariant : lastAttempt?.variant;
-            const shownKind = taskActive
-              ? record.status === 'waiting_review'
-                ? 'review'
-                : 'practice'
-              : (lastAttempt?.kind ?? 'practice');
+            const reviewDue =
+              record.status === 'waiting_review' && canStartReview(record, now);
+            const needsNow =
+              record.status === 'needs_diagnosis' ||
+              record.status === 'needs_practice' ||
+              reviewDue;
+            const demo = isDemoRecord(record);
             return (
-              <li key={record.id}>
-                <article className="space-y-2 rounded-lg border border-slate-200 bg-white px-3 py-3">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-700">
+              <li key={record.id} className="border-b border-ink/10 py-6">
+                <article>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span
+                      className={`text-[13px] font-semibold ${
+                        needsNow ? 'text-signal' : 'text-ink/55'
+                      }`}
+                    >
                       {WRONG_QUESTION_STATUS_LABELS[record.status]}
                     </span>
-                    <span className="font-mono text-xs text-slate-500">{question.id}</span>
-                    <span className="text-sm font-medium text-slate-900">{question.title}</span>
+                    <span aria-hidden="true" className="text-ink/25">
+                      /
+                    </span>
+                    <span className="font-mono text-[13px] text-ink/45">{question.id}</span>
+                    <h3 className="min-w-0 text-base font-medium leading-6 text-ink">
+                      {question.title}
+                    </h3>
+                    {demo ? (
+                      <span className="border border-ink/20 px-1 py-0.5 text-[11px] leading-4 text-ink/45">
+                        演示
+                      </span>
+                    ) : null}
                   </div>
-
-                  <p className="text-xs text-slate-500">
+                  <p className="mt-1 text-[13px] leading-5 text-ink/50">
                     {WRONG_QUESTION_STATUS_DESCRIPTIONS[record.status]}
                   </p>
 
-                  <dl className="grid gap-1 text-sm text-slate-800 sm:grid-cols-[7rem_1fr]">
-                    <dt className="text-xs text-slate-500">当时错选</dt>
+                  <dl className="mt-3 grid gap-x-4 gap-y-1.5 text-[15px] leading-7 text-ink/80 sm:grid-cols-[7rem_minmax(0,1fr)]">
+                    <dt className="font-kai text-[13px] leading-6 text-ink/45">当时错选</dt>
                     <dd>
                       {record.originalWrongOptionId}（
                       <MathText
@@ -239,73 +404,75 @@ export function WrongBookPage() {
                       />
                       ）
                     </dd>
-                    <dt className="text-xs text-slate-500">自评错因</dt>
+                    <dt className="font-kai text-[13px] leading-6 text-ink/45">自评错因</dt>
                     <dd>
                       {record.selfReportedErrorType
                         ? ERROR_TYPE_LABELS[record.selfReportedErrorType]
                         : '尚未定位'}
                     </dd>
-                    <dt className="text-xs text-slate-500">复训/回测</dt>
-                    <dd>
-                      {record.attempts.length} 次
-                      {record.attempts.length > 0
-                        ? `（最近一次${record.attempts[record.attempts.length - 1]?.kind === 'review' ? '回测' : '复训'}${
-                            record.attempts[record.attempts.length - 1]?.isCorrect ? '答对' : '答错'
-                          }）`
-                        : ''}
-                    </dd>
-                    <dt className="text-xs text-slate-500">回测安排</dt>
+                    <dt className="font-kai text-[13px] leading-6 text-ink/45">回测安排</dt>
                     <dd>{reviewPlanLabel(record, now)}</dd>
-                    {record.recurrenceCount > 0 ? (
-                      <>
-                        <dt className="text-xs text-slate-500">复发次数</dt>
-                        <dd>{record.recurrenceCount} 次</dd>
-                      </>
-                    ) : null}
-                    <dt className="text-xs text-slate-500">本轮题面</dt>
+                    <dt className="font-kai text-[13px] leading-6 text-ink/45">本轮题面</dt>
                     <dd>
-                      {variantModeLabel(shownVariant, shownKind)}
-                      {shownVariant ? `（种子 ${String(shownVariant.seed)}）` : ''}
-                      {shownVariant && !taskActive ? '（最近一次作答）' : ''}
+                      {taskSurfaceLabel(record, now, question.id)}
+                      {record.recurrenceCount > 0 ? (
+                        <span className="ml-2 text-[13px] text-signal">
+                          复发 {record.recurrenceCount} 次
+                        </span>
+                      ) : null}
                     </dd>
-                    <dt className="text-xs text-slate-500">备注</dt>
-                    <dd>{record.note || '（无）'}</dd>
-                    <dt className="text-xs text-slate-500">更新时间</dt>
-                    <dd>{formatTime(record.updatedAt)}</dd>
                   </dl>
 
+                  <p className="mt-2 text-[13px] leading-6 text-ink/45">
+                    复训/回测 {record.attempts.length} 次
+                    {lastAttempt
+                      ? `（最近一次${lastAttempt.kind === 'review' ? '回测' : '复训'}${lastAttempt.isCorrect ? '答对' : '答错'}）`
+                      : ''}
+                    <span aria-hidden="true"> · </span>
+                    更新于 {formatTime(record.updatedAt)}
+                    {record.note ? (
+                      <>
+                        <span aria-hidden="true"> · </span>
+                        备注：{record.note}
+                      </>
+                    ) : null}
+                  </p>
+
                   {shownVariant ? (
-                    <details className="rounded-md border border-slate-200 bg-slate-50">
-                      <summary className="min-h-[44px] cursor-pointer px-3 py-2 text-sm font-medium text-slate-800">
-                        {taskActive ? '查看本轮变式题面' : '查看最近一次作答的变式题面'}
+                    <details className="mt-2 border-t border-ink/10">
+                      <summary className="flex min-h-[44px] cursor-pointer items-center text-[14px] font-medium text-ink/70">
+                        <span className="note-underline">
+                          {taskActive ? '查看本轮变式题面（仅题干与选项）' : '查看最近一次作答的变式题面'}
+                        </span>
                       </summary>
-                      <div className="space-y-2 border-t border-slate-200 px-3 py-3">
+                      <div className="space-y-2.5 bg-mist/50 px-4 py-3">
                         <MathText
                           text={shownVariant.stem}
-                          className="block text-sm leading-6 text-slate-900"
+                          className="block text-[15px] leading-7 text-ink"
                         />
                         <ol className="space-y-1">
                           {shownVariant.options.map((option) => (
-                            <li key={option.id} className="flex gap-2 text-sm text-slate-900">
-                              <span className="shrink-0 font-medium text-slate-500">
-                                {option.id}.
-                              </span>
-                              <MathText text={option.text} className="min-w-0 flex-1" />
+                            <li
+                              key={option.id}
+                              className="grid grid-cols-[1.5rem_minmax(0,1fr)] gap-2 text-[15px] leading-7 text-ink"
+                            >
+                              <span className="font-medium text-ink/45">{option.id}.</span>
+                              <MathText text={option.text} className="min-w-0" />
                             </li>
                           ))}
                         </ol>
-                        <p className="text-xs text-slate-500">
+                        <p className="text-[12px] leading-5 text-ink/45">
                           答案与分步解析在练习页提交后显示，提交前不透露。
                         </p>
                       </div>
                     </details>
                   ) : null}
 
-                  <div className="flex flex-wrap gap-2">
+                  <div className="mt-4 flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={() => primaryAction(record)}
-                      className="min-h-[44px] rounded-md border border-slate-800 bg-slate-800 px-3 text-sm font-medium text-white hover:bg-slate-700"
+                      className="inline-flex min-h-[44px] items-center justify-center border border-ink bg-ink px-4 text-[15px] font-medium text-paper hover:bg-ink/80 active:bg-ink/70"
                     >
                       {actionLabel(record, now)}
                     </button>
@@ -313,7 +480,7 @@ export function WrongBookPage() {
                       <button
                         type="button"
                         onClick={() => openDiagnosis(record)}
-                        className="min-h-[44px] rounded-md border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                        className="inline-flex min-h-[44px] items-center justify-center border border-ink/30 px-4 text-[15px] font-medium text-ink hover:border-ink hover:bg-mist"
                       >
                         重新定位错因
                       </button>
@@ -337,33 +504,6 @@ export function WrongBookPage() {
           }
         />
       ) : null}
-
-      <section className="space-y-2 rounded-lg border border-slate-200 bg-white px-3 py-3">
-        <p className="text-sm font-medium text-slate-900">我的数据</p>
-        <p className="text-xs leading-5 text-slate-500">
-          错题记录、状态与复训/回测尝试都保存在当前浏览器；清理浏览器数据会全部丢失，且不会跨设备同步。
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setConfirmDemo(true)}
-            className="min-h-[44px] rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-100"
-          >
-            载入演示数据
-          </button>
-          <button
-            type="button"
-            onClick={() => setConfirmClear(true)}
-            disabled={records.length === 0}
-            className="min-h-[44px] rounded-md border border-red-700 bg-red-700 px-4 text-sm font-medium text-white hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            恢复空白数据
-          </button>
-        </div>
-        {records.length === 0 ? (
-          <p className="text-xs text-slate-500">当前没有记录，「恢复空白数据」暂时不可用。</p>
-        ) : null}
-      </section>
 
       <ConfirmDialog
         open={confirmDemo}
@@ -405,6 +545,6 @@ export function WrongBookPage() {
         onConfirm={clearAll}
         onCancel={() => setConfirmClear(false)}
       />
-    </div>
+    </WorkbenchPage>
   );
 }

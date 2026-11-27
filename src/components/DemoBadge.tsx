@@ -1,7 +1,8 @@
-/** 演示数据标注：题库为内置示例，不是从真实错题中产生。 */
+/** 演示数据标注：题库与演示错题均为内置示例，不是真实学习成果。 */
 export function DemoBadge() {
   return (
-    <span className="inline-flex items-center rounded border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-900">
+    <span className="inline-flex items-center border border-ink/25 px-1.5 py-0.5 text-[12px] leading-4 tracking-wide text-ink/70">
+      <span aria-hidden="true" className="mr-1.5 inline-block size-2 bg-mark ring-1 ring-ink/20" />
       演示数据
     </span>
   );

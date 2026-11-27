@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ERROR_TYPE_LABELS, HINT_KIND_LABELS } from '../data/labels';
+import { ERROR_TYPE_LABELS, HINT_KIND_LABELS, WRONG_QUESTION_STATUS_LABELS } from '../data/labels';
 import { findQuestionById } from '../data/questions';
 import type { AttemptKind, PracticeAttempt } from '../types/wrongQuestion';
 import { canUnlockNextHint, PRACTICE_PASS_NOTICE } from '../lib/reviewFlow';
@@ -14,6 +14,7 @@ import { attemptQuestionView, displayQuestionView, isTaskActive, variantModeLabe
 import { useWrongQuestions } from '../hooks/useWrongQuestions';
 import type { OptionId } from '../types/question';
 import { MathText } from '../components/MathText';
+import { AsideBlock, Notice, WorkbenchPage } from '../components/Workbench';
 
 const ATTEMPT_KIND_LABELS: Record<AttemptKind, string> = {
   practice: '复训',
@@ -28,14 +29,6 @@ function attemptLabel(attempt: PracticeAttempt): string {
 function formatTime(iso: string): string {
   const date = new Date(iso);
   return Number.isNaN(date.getTime()) ? iso : date.toLocaleString('zh-CN', { hour12: false });
-}
-
-function Notice({ children }: { children: string }) {
-  return (
-    <p className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
-      {children}
-    </p>
-  );
 }
 
 export function PracticePage() {
@@ -59,12 +52,17 @@ export function PracticePage() {
 
   if (!record) {
     return (
-      <div className="space-y-4">
-        <h2 className="text-base font-semibold text-slate-900">练习与回测</h2>
-        <Notice>找不到这条错题记录，可能已被清空或在其他浏览器中创建。</Notice>
-        <Link to="/wrong" className="text-sm text-sky-700 underline">
-          返回错题本
+      <div>
+        <Link
+          to="/wrong"
+          className="inline-flex min-h-[44px] items-center text-[14px] text-ink/55 hover:text-ink"
+        >
+          <span className="note-underline">← 返回错题本</span>
         </Link>
+        <h2 className="mt-3 text-[26px] font-semibold leading-tight">找不到这条错题记录</h2>
+        <div className="mt-4">
+          <Notice>这条记录可能已被清空，或在其他浏览器中创建；当前浏览器无法读取它。</Notice>
+        </div>
       </div>
     );
   }
@@ -72,12 +70,17 @@ export function PracticePage() {
   const question = findQuestionById(record.templateId);
   if (!question) {
     return (
-      <div className="space-y-4">
-        <h2 className="text-base font-semibold text-slate-900">练习与回测</h2>
-        <Notice>这道错题对应的题模型已不在当前题库中，无法继续练习。</Notice>
-        <Link to="/wrong" className="text-sm text-sky-700 underline">
-          返回错题本
+      <div>
+        <Link
+          to="/wrong"
+          className="inline-flex min-h-[44px] items-center text-[14px] text-ink/55 hover:text-ink"
+        >
+          <span className="note-underline">← 返回错题本</span>
         </Link>
+        <h2 className="mt-3 text-[26px] font-semibold leading-tight">题目已不在题库中</h2>
+        <div className="mt-4">
+          <Notice>这道错题对应的题模型已不在当前题库中，无法继续练习。</Notice>
+        </div>
       </div>
     );
   }
@@ -90,18 +93,46 @@ export function PracticePage() {
   // 上一次作答的答案与解析按那次冻结的快照展示，不受下一轮新快照影响。
   const lastView = lastAttempt ? attemptQuestionView(lastAttempt, question) : displayView;
   const reviewCount = record.attempts.filter((attempt) => attempt.kind === 'review').length;
-  const unlockedHints = displayView.hints.filter((hint) => hint.level <= record.hintProgress);
   const nextReviewTime = record.dueAt ? formatTime(record.dueAt) : '';
   const modeKind: AttemptKind = isReview ? 'review' : 'practice';
   const completedNote = lastAttempt
     ? lastAttempt.variant
-      ? `已完成：${attemptLabel(lastAttempt)}（种子 ${String(lastAttempt.variant.seed)}，生成于 ${formatTime(lastAttempt.variant.generatedAt)}）`
-      : `已完成：${attemptLabel(lastAttempt)}`
+      ? `${attemptLabel(lastAttempt)}（种子 ${String(lastAttempt.variant.seed)}，生成于 ${formatTime(lastAttempt.variant.generatedAt)}）`
+      : attemptLabel(lastAttempt)
     : null;
-  const taskNote =
-    record.activeVariant && taskActive
+  const taskNote = taskActive
+    ? record.activeVariant
       ? `${variantModeLabel(record.activeVariant, modeKind)}（种子 ${String(record.activeVariant.seed)}，生成于 ${formatTime(record.activeVariant.generatedAt)}）`
-      : (completedNote ?? variantModeLabel(null, modeKind));
+      : variantModeLabel(null, modeKind)
+    : (completedNote ?? variantModeLabel(null, modeKind));
+  // 只有选项列表与上次作答是同一份题面时，才在上方标注「你选的 / 正确答案」。
+  const marksVisible = lastAttempt !== undefined && displayView.stem === lastView.stem;
+  const correctOptionText =
+    lastView.options.find((option) => option.id === lastView.correctOptionId)?.text ?? '';
+  const nextHint =
+    record.status === 'needs_practice'
+      ? displayView.hints.find((hint) => hint.level === record.hintProgress + 1)
+      : undefined;
+  const mastered = record.status === 'mastered';
+
+  const completedPractice =
+    lastAttempt !== undefined && lastAttempt.kind === 'practice' && !taskActive;
+  const title = mastered ? '错题详情' : isReview && !completedPractice ? '延迟回测' : '复训练习';
+  const subtitle = mastered
+    ? '已完成 1、3、7 天三次回测，以下为最近一次作答记录，无需再次作答。'
+    : record.status === 'needs_diagnosis'
+      ? '这道错题还处于「待定位」，需要先完成错因自评才能练习。'
+      : record.status === 'needs_practice'
+        ? lastAttempt
+          ? '本轮复训已提交。答错可重新作答，并按级解锁提示。'
+          : '答对本轮题目后才会安排第一次延迟回测；提交前不显示答案与解析。'
+        : taskActive
+          ? `本次为${reviewStageLabel(record.reviewStage)}，回测过程中不提供提示。`
+          : lastAttempt?.kind === 'practice'
+            ? `当次复训已通过${nextReviewTime ? `，第 1 次回测安排在 ${nextReviewTime}` : ''}；未到期不会展示下一轮回测题面。`
+            : lastAttempt
+              ? '本次回测已提交，下面是当次作答与下一次安排；未到期不会展示下一轮新题。'
+              : `下一次是${reviewStageLabel(record.reviewStage)}，未到期只回看安排。`;
 
   const submit = () => {
     if (!selected) {
@@ -120,38 +151,88 @@ export function PracticePage() {
   };
 
   return (
-    <div className="space-y-4">
-      <header className="space-y-1">
-        <Link to="/wrong" className="text-xs text-sky-700 underline">
-          返回错题本
+    <WorkbenchPage
+      aside={
+        <>
+          <AsideBlock title="本次任务">
+            <dl className="space-y-1.5">
+              <div>
+                <dt>题模型</dt>
+                <dd className="font-mono text-ink/70">{question.id}</dd>
+              </div>
+              <div>
+                <dt>知识点</dt>
+                <dd className="text-ink/75">{question.knowledgePoint}</dd>
+              </div>
+              <div>
+                <dt>当前状态</dt>
+                <dd className="text-ink/75">{WRONG_QUESTION_STATUS_LABELS[record.status]}</dd>
+              </div>
+              <div>
+                <dt>{taskActive ? '本轮题面' : '本题题面'}</dt>
+                <dd className="text-ink/75">{taskNote}</dd>
+              </div>
+              <div>
+                <dt>回测安排</dt>
+                <dd className="text-ink/75">
+                  {nextReviewTime
+                    ? `${reviewStageLabel(record.reviewStage)}｜${nextReviewTime}`
+                    : '未排期'}
+                </dd>
+              </div>
+              {record.selfReportedErrorType ? (
+                <div>
+                  <dt>已确认错因</dt>
+                  <dd className="text-ink/75">{ERROR_TYPE_LABELS[record.selfReportedErrorType]}</dd>
+                </div>
+              ) : null}
+              {record.recurrenceCount > 0 ? (
+                <div>
+                  <dt>复发次数</dt>
+                  <dd className="text-signal">{record.recurrenceCount} 次</dd>
+                </div>
+              ) : null}
+            </dl>
+          </AsideBlock>
+
+          <AsideBlock title="作答规则">
+            <p>复训答对只算「当次复训通过」，答错可重做并按级解锁提示。</p>
+            <p className="mt-1.5">回测不提供提示；答错退回待复训，阶段重置并累计一次复发。</p>
+            <p className="mt-1.5">相邻回测间隔依次为 1、3、7 天，完成三次回测才标记已掌握。</p>
+          </AsideBlock>
+        </>
+      }
+    >
+      <header>
+        <Link
+          to="/wrong"
+          className="inline-flex min-h-[44px] items-center text-[14px] text-ink/55 hover:text-ink"
+        >
+          <span className="note-underline">← 返回错题本</span>
         </Link>
-        <h2 className="text-base font-semibold text-slate-900">
-          {record.status === 'mastered'
-            ? '错题详情（已掌握）'
-            : isReview
-              ? '延迟回测'
-              : '复训练习'}
+        <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] leading-5 text-ink/45">
+          <span className="font-mono">{question.id}</span>
+          <span aria-hidden="true">/</span>
+          <span>{question.knowledgePoint}</span>
+          <span aria-hidden="true">/</span>
+          <span>{WRONG_QUESTION_STATUS_LABELS[record.status]}</span>
+        </div>
+        <h2 className="mt-2 text-[28px] font-semibold leading-tight tracking-tight sm:text-[32px]">
+          {title}
         </h2>
-        <p className="text-xs text-slate-500">
-          题模型 {question.id}｜{question.knowledgePoint}｜
-          {isReview
-            ? `本次为${reviewStageLabel(record.reviewStage)}，回测过程中不提供提示。`
-            : record.status === 'needs_practice'
-              ? '答对本轮题目后才会安排第一次延迟回测。'
-              : record.status === 'mastered'
-                ? '已完成 1、3、7 天三次回测，以下为最近一次作答记录。'
-                : '这道错题还需要先完成错因自评。'}
+        <p className="mt-2 max-w-[44rem] text-base leading-7 text-ink/65">{subtitle}</p>
+        <p className="mt-1.5 text-[13px] leading-5 text-ink/45">
+          {taskActive ? '本轮题面' : '本次题面'}：{taskNote}
         </p>
-        <p className="text-xs text-slate-500">本轮题面：{taskNote}</p>
       </header>
 
       {record.status === 'needs_diagnosis' ? (
-        <div className="space-y-2">
+        <div className="mt-6 space-y-3">
           <Notice>这道错题还处于「待定位」，需要先完成错因自评才能练习。</Notice>
           <button
             type="button"
             onClick={() => navigate(`/wrong?focus=${encodeURIComponent(record.id)}`)}
-            className="min-h-[44px] rounded-md border border-slate-800 bg-slate-800 px-4 text-sm font-medium text-white hover:bg-slate-700"
+            className="inline-flex min-h-[44px] items-center justify-center border border-ink bg-ink px-4 text-[15px] font-medium text-paper hover:bg-ink/80"
           >
             去完成错因自评
           </button>
@@ -159,115 +240,170 @@ export function PracticePage() {
       ) : null}
 
       {isReview && !reviewIsDue ? (
-        <Notice>
-          {nextReviewTime
-            ? `回测尚未到期，安排时间是 ${nextReviewTime}。到期后从今日页进入作答；在此之前不会生成或展示下一轮回测题面。`
-            : '这条记录还没有排期回测，完成原题复训后会自动安排。'}
-        </Notice>
+        <div className="mt-6">
+          <Notice>
+            {nextReviewTime
+              ? `回测尚未到期，安排时间是 ${nextReviewTime}。到期后从今日页进入作答；在此之前不会生成或展示下一轮回测题面。`
+              : '这条记录还没有排期回测，完成原题复训后会自动安排。'}
+          </Notice>
+        </div>
       ) : null}
 
-      {record.status === 'mastered' ? (
-        <Notice>这道错题已完成 1、3、7 天三次回测，状态为「已掌握」，无需再次作答。</Notice>
-      ) : null}
-
-      <section className="rounded-lg border border-slate-200 bg-white px-3 py-3">
-        <p className="text-xs text-slate-500">
-          {taskActive || !lastAttempt ? '题干' : '题干（本次已完成的题目）'}
-        </p>
-        <MathText text={displayView.stem} className="mt-1 block text-sm leading-6 text-slate-900" />
+      <section className="mt-8" aria-labelledby="practice-stem">
+        <div className="flex items-baseline justify-between gap-3 border-b border-ink pb-2">
+          <h3 id="practice-stem" className="font-kai text-[15px] leading-6 text-ink/70">
+            题干
+          </h3>
+          <p className="text-[12px] leading-5 text-ink/40">
+            {taskActive ? '本轮作答' : lastAttempt ? '本次已完成的题目' : '题库原题'}
+          </p>
+        </div>
+        <MathText text={displayView.stem} className="mt-4 block text-[17px] leading-8 text-ink" />
       </section>
 
-      <fieldset className="rounded-lg border border-slate-200 bg-white px-3 py-3">
-        <legend className="px-1 text-sm font-medium text-slate-900">
-          {taskActive ? (isReview ? '选择一个选项（回测）' : '选择一个选项') : '本题选项（不可作答）'}
+      <fieldset className="mt-8 border-0 p-0">
+        <legend className="w-full border-b border-ink pb-2 font-kai text-[15px] leading-6 text-ink/70">
+          {taskActive ? '选择一个选项' : '本题选项（不可作答）'}
         </legend>
-        <div className="space-y-1">
-          {displayView.options.map((option) => (
-            <label
-              key={option.id}
-              className={`flex min-h-[44px] items-start gap-2 rounded-md border px-3 py-2 text-sm ${
-                taskActive
-                  ? 'cursor-pointer border-slate-200 text-slate-900 hover:bg-slate-50'
-                  : 'cursor-not-allowed border-slate-100 bg-slate-50 text-slate-500'
-              }`}
-            >
-              <input
-                type="radio"
-                name={`practice-${record.id}`}
-                value={option.id}
-                disabled={!taskActive}
-                checked={selected === option.id}
-                onChange={() => {
-                  setSelected(option.id);
-                  setFeedback(null);
-                }}
-                className="mt-1 size-4 shrink-0 accent-slate-800"
-              />
-              <span className="min-w-0 flex-1">
-                <span className="font-medium text-slate-500">{option.id}.</span>{' '}
-                <MathText text={option.text} />
-              </span>
-            </label>
-          ))}
+        <div className="mt-3 space-y-2">
+          {displayView.options.map((option) => {
+            const isChosen = marksVisible && lastAttempt?.selectedOptionId === option.id;
+            const isCorrect = marksVisible && lastView.correctOptionId === option.id;
+            const isSelected = selected === option.id;
+            const wrongChosen = isChosen && lastAttempt?.isCorrect === false;
+
+            let rowClass = 'border-ink/20 bg-paper';
+            if (taskActive) {
+              rowClass += ' hover:border-ink/50 hover:bg-mist/60';
+            } else {
+              rowClass = 'border-ink/10 bg-paper text-ink/40';
+            }
+            if (isSelected) {
+              rowClass = 'border-ink bg-mark';
+            } else if (wrongChosen) {
+              rowClass = 'border-signal bg-paper';
+            } else if (marksVisible && isCorrect) {
+              rowClass = 'border-ink bg-paper';
+            }
+
+            return (
+              <label
+                key={option.id}
+                className={`option-row grid min-h-[52px] grid-cols-[1.75rem_minmax(0,1fr)_auto] items-start gap-x-3 border px-3 py-3 ${
+                  taskActive ? 'cursor-pointer' : 'cursor-not-allowed'
+                } ${rowClass}`}
+              >
+                <input
+                  type="radio"
+                  name={`practice-${record.id}`}
+                  value={option.id}
+                  disabled={!taskActive}
+                  checked={isSelected}
+                  onChange={() => {
+                    setSelected(option.id);
+                    setFeedback(null);
+                  }}
+                  className="sr-only"
+                />
+                <span
+                  className={`mt-0.5 flex h-6 w-6 items-center justify-center border text-[13px] font-semibold ${
+                    isSelected
+                      ? 'border-ink bg-ink text-paper'
+                      : !taskActive
+                        ? 'border-ink/15 text-ink/35'
+                        : 'border-ink/30 text-ink/60'
+                  }`}
+                  aria-hidden="true"
+                >
+                  {option.id}
+                </span>
+                <span className="min-w-0 text-base leading-7">
+                  <MathText text={option.text} />
+                </span>
+                <span className="mt-1 flex shrink-0 flex-col items-end gap-1">
+                  {marksVisible && isChosen && lastAttempt?.isCorrect ? (
+                    <span className="text-[12px] font-semibold leading-4 text-ink">✓ 你答对了</span>
+                  ) : null}
+                  {wrongChosen ? (
+                    <span className="text-[12px] font-semibold leading-4 text-signal">× 你选的</span>
+                  ) : null}
+                  {marksVisible && !lastAttempt?.isCorrect && isCorrect ? (
+                    <span className="text-[12px] font-semibold leading-4 text-ink">正确答案</span>
+                  ) : null}
+                  {isSelected ? (
+                    <span className="text-[12px] font-semibold leading-4 text-ink/60">当前选择</span>
+                  ) : null}
+                </span>
+              </label>
+            );
+          })}
         </div>
 
         {feedback ? (
-          <p role="alert" className="mt-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+          <p
+            role="alert"
+            className="mt-3 border-l-2 border-signal py-2 pl-3 text-[14px] leading-6 text-ink"
+          >
             {feedback}
           </p>
         ) : null}
 
-        {taskActive ? (
-          <button
-            type="button"
-            onClick={submit}
-            className="mt-3 min-h-[44px] rounded-md border border-slate-800 bg-slate-800 px-4 text-sm font-medium text-white hover:bg-slate-700"
-          >
-            {isReview ? '提交回测答案' : '提交答案'}
-          </button>
-        ) : null}
-        {taskActive && !lastAttempt ? (
-          <p className="mt-2 text-xs text-slate-500">提交前不显示答案与解析。</p>
-        ) : null}
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          {taskActive ? (
+            <button
+              type="button"
+              onClick={submit}
+              className="inline-flex min-h-[44px] items-center justify-center border border-ink bg-ink px-5 text-[15px] font-medium text-paper hover:bg-ink/80 active:bg-ink/70"
+            >
+              {isReview ? '提交回测答案' : '提交答案'}
+            </button>
+          ) : null}
+          <p className="text-[13px] leading-5 text-ink/45">
+            {taskActive
+              ? marksVisible
+                ? '上次所选与正确答案已标注；重新选择并提交即可开始下一轮。'
+                : '提交前不显示答案与解析。'
+              : '本轮已结束，选项不可作答。'}
+          </p>
+        </div>
       </fieldset>
 
       {lastAttempt ? (
-        <section
-          className={`rounded-lg border px-3 py-3 ${
-            lastAttempt.isCorrect
-              ? 'border-emerald-200 bg-emerald-50'
-              : 'border-red-200 bg-red-50'
-          }`}
-        >
-          <p className="text-sm font-semibold text-slate-900">
-            {`${attemptLabel(lastAttempt)}${lastAttempt.isCorrect ? '答对' : '答错'}`}
-          </p>
-          <p className="mt-1 text-sm text-slate-800">
+        <section className="mt-8 border-t-2 border-ink pt-4" aria-labelledby="attempt-result">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h3 id="attempt-result" className="text-lg font-semibold leading-7 text-ink">
+              {taskActive ? '上一次' : ''}
+              {lastAttempt.kind === 'review' ? '回测结果' : '复训结果'}
+            </h3>
+            <span
+              className={`text-[14px] font-semibold ${
+                lastAttempt.isCorrect ? 'text-ink/65' : 'text-signal'
+              }`}
+            >
+              {lastAttempt.isCorrect ? '✓ 答对' : '× 答错'}
+            </span>
+            <span className="text-[13px] leading-5 text-ink/45">{attemptLabel(lastAttempt)}</span>
+          </div>
+          <p className="mt-2 text-base leading-7 text-ink/80">
             你选择 {lastAttempt.selectedOptionId}；正确答案：{lastView.correctOptionId}（
-            <MathText
-              text={
-                lastView.options.find((option) => option.id === lastView.correctOptionId)?.text ??
-                ''
-              }
-            />
-            ）
+            <MathText text={correctOptionText} />）
           </p>
 
           {lastAttempt.kind === 'review' ? (
-            <p className="mt-2 text-sm text-slate-800">
+            <p className="mt-2 text-[15px] leading-7 text-ink/80">
               {lastAttempt.isCorrect
                 ? reviewPassedMessage(reviewCount - 1)
                 : reviewFailedMessage(record.recurrenceCount)}
             </p>
           ) : lastAttempt.isCorrect ? (
-            <p className="mt-2 text-sm text-slate-800">
+            <p className="mt-2 text-[15px] leading-7 text-ink/80">
               {PRACTICE_PASS_NOTICE}
               {nextReviewTime ? `，第 1 次回测安排在 ${nextReviewTime}。` : ''}
             </p>
           ) : null}
 
           {!lastAttempt.isCorrect ? (
-            <p className="mt-2 text-sm leading-6 text-slate-800">
+            <p className="mt-2 text-[15px] leading-7 text-ink/80">
               {lastAttempt.selectedOptionId === lastView.typicalWrongOptionId ? (
                 <MathText text={lastView.typicalErrorNote} />
               ) : (
@@ -278,83 +414,106 @@ export function PracticePage() {
               )}
             </p>
           ) : null}
-        </section>
-      ) : null}
 
-      {record.status === 'mastered' ? (
-        <section className="space-y-2">
-          <p className="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700">
-            这条错题已完成规定的 1、3、7 天回测，标记为已掌握。
-          </p>
-          <Link
-            to="/records"
-            className="inline-flex min-h-[44px] items-center rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-100"
-          >
-            查看学习记录
-          </Link>
-        </section>
-      ) : null}
-
-      {isReview ? (
-        <section className="space-y-2">
-          <p className="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700">
-            {nextReviewTime
-              ? `${reviewStageLabel(record.reviewStage)}，安排时间 ${nextReviewTime}。`
-              : '当前没有待完成的回测。'}
-          </p>
-          <p className="text-xs leading-5 text-slate-500">
-            相邻回测间隔依次为 1、3、7 天，这是当前产品的调度规则；当天复训通过只算「当次复训通过」，
-            完成最后一次回测才标记为已掌握。
-          </p>
-          <Link
-            to="/"
-            className="inline-flex min-h-[44px] items-center rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-100"
-          >
-            返回今日页
-          </Link>
+          {mastered ? (
+            <div className="mt-4 space-y-3">
+              <Notice>这条错题已完成规定的 1、3、7 天回测，标记为已掌握。</Notice>
+              <Link
+                to="/records"
+                className="inline-flex min-h-[44px] items-center justify-center border border-ink/30 px-4 text-[15px] font-medium text-ink hover:border-ink hover:bg-mist"
+              >
+                查看学习记录
+              </Link>
+            </div>
+          ) : null}
         </section>
       ) : null}
 
       {record.status === 'needs_practice' && record.attempts.length > 0 ? (
-        <section className="space-y-2 rounded-lg border border-slate-200 bg-white px-3 py-3">
-          <p className="text-sm font-medium text-slate-900">提示（按级解锁，第三级只给公式）</p>
-          {unlockedHints.length === 0 ? (
-            <p className="text-xs text-slate-500">当前还没有解锁任何提示。</p>
-          ) : (
-            <ol className="space-y-1">
-              {unlockedHints.map((hint) => (
-                <li key={hint.level} className="text-sm leading-6 text-slate-800">
-                  <span className="text-slate-500">
-                    {hint.level}·{HINT_KIND_LABELS[hint.kind]}：
-                  </span>
-                  <MathText text={hint.text} />
+        <section className="mt-8 border-t border-ink/15 pt-4" aria-labelledby="hint-progress">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 id="hint-progress" className="font-kai text-[15px] leading-6 text-ink/70">
+              提示进度
+            </h3>
+            <p className="text-[13px] leading-5 text-ink/45">
+              {record.hintProgress} / {displayView.hints.length} 已解锁
+            </p>
+          </div>
+          <ol className="mt-3 space-y-2">
+            {displayView.hints.map((hint) => {
+              const unlocked = hint.level <= record.hintProgress;
+              return (
+                <li
+                  key={hint.level}
+                  className={`grid gap-1 border-l-2 py-2 pl-3 sm:grid-cols-[9rem_minmax(0,1fr)] sm:gap-3 ${
+                    unlocked ? 'border-ink/40' : 'border-ink/10'
+                  }`}
+                >
+                  <div className="text-[13px] leading-5">
+                    <span
+                      className={`font-medium ${unlocked ? 'text-ink/75' : 'text-ink/40'}`}
+                    >
+                      第 {hint.level} 级 · {HINT_KIND_LABELS[hint.kind]}
+                    </span>
+                    <span
+                      className={`mt-0.5 block text-[12px] ${
+                        unlocked ? 'text-ink/45' : 'text-ink/35'
+                      }`}
+                    >
+                      {unlocked ? '已解锁' : '未解锁'}
+                    </span>
+                  </div>
+                  <div
+                    className={`text-[15px] leading-7 ${unlocked ? 'text-ink' : 'text-ink/35'}`}
+                  >
+                    {unlocked ? (
+                      <MathText text={hint.text} />
+                    ) : (
+                      '解锁后显示本层内容；第三级只给公式，不直接给出选项。'
+                    )}
+                  </div>
                 </li>
-              ))}
-            </ol>
-          )}
+              );
+            })}
+          </ol>
           {canUnlockNextHint(record) ? (
             <button
               type="button"
               onClick={() => store.unlockHint(record.id)}
-              className="min-h-[44px] rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-100"
+              className="mt-3 inline-flex min-h-[44px] items-center justify-center border border-ink/30 px-4 text-[15px] font-medium text-ink hover:border-ink hover:bg-mist"
             >
-              {`解锁第 ${record.hintProgress + 1} 级提示`}
+              {`解锁第 ${record.hintProgress + 1} 级提示${
+                nextHint ? `（${HINT_KIND_LABELS[nextHint.kind]}）` : ''
+              }`}
             </button>
-          ) : null}
-          <p className="text-xs text-slate-500">
+          ) : (
+            <p className="mt-2 text-[13px] leading-5 text-ink/45">三级提示已全部解锁。</p>
+          )}
+          <p className="mt-2 text-[13px] leading-5 text-ink/45">
             提示不会自动全部展开；重新选择答案并提交即可开始下一轮作答。
           </p>
         </section>
       ) : null}
 
       {record.attempts.length > 0 ? (
-        <section className="rounded-lg border border-slate-200 bg-white px-3 py-3">
-          <p className="text-sm font-medium text-slate-900">
-            {`分步解析｜${lastAttempt ? attemptLabel(lastAttempt) : '题库原题'}`}
-          </p>
-          <ol className="mt-1 space-y-1">
+        <section className="mt-8 border-t border-ink/15 pt-4" aria-labelledby="solution-steps">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 id="solution-steps" className="font-kai text-[15px] leading-6 text-ink/70">
+              {taskActive && lastAttempt ? '上一次作答的解析' : '分步解析'}
+            </h3>
+            <p className="text-[13px] leading-5 text-ink/45">
+              {lastAttempt ? attemptLabel(lastAttempt) : '题库原题'}
+            </p>
+          </div>
+          <ol className="mt-3 space-y-3">
             {lastView.solutionSteps.map((step, index) => (
-              <li key={`${question.id}-step-${index}`} className="text-sm leading-6 text-slate-800">
+              <li
+                key={`${question.id}-step-${index}`}
+                className="grid grid-cols-[1.75rem_minmax(0,1fr)] gap-2 text-[15px] leading-7 text-ink/85"
+              >
+                <span className="font-mono text-[12px] leading-6 text-ink/35">
+                  {String(index + 1).padStart(2, '0')}
+                </span>
                 <MathText text={step} />
               </li>
             ))}
@@ -363,32 +522,67 @@ export function PracticePage() {
       ) : null}
 
       {record.attempts.length > 0 ? (
-        <section className="rounded-lg border border-slate-200 bg-white px-3 py-3">
-          <p className="text-sm font-medium text-slate-900">尝试记录</p>
-          <ul className="mt-2 space-y-1">
+        <section className="mt-8 border-t border-ink/15 pt-4" aria-labelledby="attempt-history">
+          <div className="flex items-baseline justify-between border-b border-ink/10 pb-2">
+            <h3 id="attempt-history" className="font-kai text-[15px] leading-6 text-ink/70">
+              尝试记录
+            </h3>
+            <p className="text-[13px] leading-5 text-ink/45">{record.attempts.length} 次</p>
+          </div>
+          <ol>
             {record.attempts.map((attempt, index) => (
-              <li key={attempt.id} className="text-sm text-slate-800">
-                第 {index + 1} 次 {attemptLabel(attempt)}：选{' '}
-                {attempt.selectedOptionId}，{attempt.isCorrect ? '正确' : '错误'}；
-                {attempt.kind === 'review'
-                  ? '回测未使用提示'
-                  : `提交前已解锁 ${attempt.hintLevelUsed} 级提示`}
-                ；{formatTime(attempt.answeredAt)}
+              <li key={attempt.id} className="border-b border-ink/10 py-3 last:border-b-0">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] leading-5">
+                  <span className="font-medium text-ink/75">
+                    第 {index + 1} 次 · {attemptLabel(attempt)}
+                  </span>
+                  <span className={attempt.isCorrect ? 'text-ink/55' : 'text-signal'}>
+                    {attempt.isCorrect ? '✓ 答对' : '× 答错'}
+                  </span>
+                  <span className="text-ink/40">{formatTime(attempt.answeredAt)}</span>
+                </div>
+                <p className="mt-0.5 text-[13px] leading-6 text-ink/50">
+                  选 {attempt.selectedOptionId}；
+                  {attempt.kind === 'review'
+                    ? '回测未使用提示'
+                    : `提交前已解锁 ${attempt.hintLevelUsed} 级提示`}
+                </p>
               </li>
             ))}
-          </ul>
+          </ol>
           {record.recurrenceCount > 0 ? (
-            <p className="mt-2 text-xs text-slate-500">
+            <p className="mt-2 text-[13px] leading-5 text-signal">
               这条错题已复发 {record.recurrenceCount} 次。
             </p>
           ) : null}
           {record.selfReportedErrorType ? (
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-[13px] leading-5 text-ink/45">
               已确认错因：{ERROR_TYPE_LABELS[record.selfReportedErrorType]}
             </p>
           ) : null}
         </section>
       ) : null}
-    </div>
+
+      {isReview ? (
+        <section className="mt-8 border-t border-ink/15 pt-4">
+          <h3 className="font-kai text-[15px] leading-6 text-ink/70">回测安排</h3>
+          <p className="mt-2 text-[15px] leading-7 text-ink/75">
+            {nextReviewTime
+              ? `${reviewStageLabel(record.reviewStage)}，安排时间 ${nextReviewTime}。`
+              : '当前没有待完成的回测。'}
+          </p>
+          <p className="mt-1.5 text-[13px] leading-5 text-ink/45">
+            相邻回测间隔依次为 1、3、7 天，这是当前产品的调度规则；当天复训通过只算「当次复训通过」，
+            完成最后一次回测才标记为已掌握。
+          </p>
+          <Link
+            to="/"
+            className="mt-3 inline-flex min-h-[44px] items-center justify-center border border-ink/30 px-4 text-[15px] font-medium text-ink hover:border-ink hover:bg-mist"
+          >
+            返回今日页
+          </Link>
+        </section>
+      ) : null}
+    </WorkbenchPage>
   );
 }

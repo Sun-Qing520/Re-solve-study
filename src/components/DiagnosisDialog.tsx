@@ -73,30 +73,30 @@ export function DiagnosisDialog({
         </>
       }
     >
-      <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800">
+      <div className="border border-ink/15 bg-mist/70 px-3 py-2.5 text-[15px] leading-7 text-ink">
         <p>
-          你当时选错：<span className="font-semibold">{record.originalWrongOptionId}</span>
-          （<MathText text={chosenOptionText} />）
+          你当时选错：<span className="font-semibold">{record.originalWrongOptionId}</span>（
+          <MathText text={chosenOptionText} />）
         </p>
-        {record.note ? <p className="mt-1 text-slate-600">备注：{record.note}</p> : null}
+        {record.note ? <p className="mt-1 text-[13px] text-ink/60">备注：{record.note}</p> : null}
       </div>
 
       <div>
-        <p className="text-sm font-medium text-slate-900">基于典型误选的规则建议</p>
-        <p className="mt-1 text-sm leading-6 text-slate-700">{advice.suggestion}</p>
-        <p className="mt-1 text-xs text-slate-500">{advice.basis}</p>
+        <p className="font-kai text-[15px] text-ink/70">基于典型误选的规则建议</p>
+        <p className="mt-1.5 text-[15px] leading-7 text-ink/75">{advice.suggestion}</p>
+        <p className="mt-1 text-[13px] leading-5 text-ink/50">{advice.basis}</p>
       </div>
 
       <fieldset className="border-0 p-0">
-        <legend className="text-sm font-medium text-slate-900">你认为自己属于哪类错因</legend>
-        <p className="mt-1 text-xs leading-5 text-slate-500">
+        <legend className="text-[15px] font-medium text-ink">你认为自己属于哪类错因</legend>
+        <p className="mt-1 text-[13px] leading-5 text-ink/50">
           建议仅供参考，可改选更符合你当时思路的一项。
         </p>
         <div className="mt-2 space-y-1">
           {ERROR_TYPES.map((errorType, index) => (
             <label
               key={errorType}
-              className="flex min-h-[44px] cursor-pointer items-center gap-2 rounded-md border border-slate-200 px-3 py-2 text-sm text-slate-900 hover:bg-slate-50"
+              className="flex min-h-[44px] cursor-pointer items-center gap-2.5 border border-ink/15 px-3 py-2 text-[15px] text-ink hover:border-ink/40 hover:bg-mist/60"
             >
               <input
                 ref={index === 0 ? firstRadioRef : undefined}
@@ -108,7 +108,7 @@ export function DiagnosisDialog({
                   setChosen(errorType);
                   setError(null);
                 }}
-                className="size-4 shrink-0 accent-slate-800"
+                className="size-4 shrink-0 accent-ink"
               />
               {ERROR_TYPE_LABELS[errorType]}
             </label>
@@ -116,12 +116,12 @@ export function DiagnosisDialog({
         </div>
       </fieldset>
 
-      <p className="text-xs leading-5 text-slate-500">
+      <p className="text-[13px] leading-5 text-ink/50">
         确认后状态变为「待复训」，即可开始本轮复训练习。
       </p>
 
       {error ? (
-        <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+        <p role="alert" className="border-l-2 border-signal py-2 pl-3 text-[14px] leading-6 text-ink">
           {error}
         </p>
       ) : null}

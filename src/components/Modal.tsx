@@ -56,33 +56,33 @@ export function Modal({
           onClose();
         }
       }}
-      className="m-auto max-h-[85vh] w-[min(92vw,30rem)] overflow-y-auto rounded-lg border border-slate-200 bg-white p-0 text-slate-900 shadow-xl"
+      className="m-auto max-h-[85vh] w-[min(92vw,32rem)] overflow-y-auto border border-ink/20 bg-paper p-0 text-ink shadow-[0_24px_60px_rgb(0_0_0_/_0.18)]"
     >
-      <div className="px-4 py-3">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h3 id={titleId} className="text-sm font-semibold text-slate-900">
-              {title}
-            </h3>
-            {subtitle ? (
-              <p className="mt-1 text-xs leading-5 text-slate-500">{subtitle}</p>
-            ) : null}
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="-mr-2 min-h-[44px] shrink-0 rounded-md px-3 text-sm text-slate-500 hover:bg-slate-100 hover:text-slate-900"
-          >
-            关闭
-          </button>
+      <div className="flex items-start justify-between gap-3 border-b border-ink/15 px-5 py-4">
+        <div className="min-w-0">
+          <h3 id={titleId} className="text-lg font-semibold leading-7 text-ink">
+            {title}
+          </h3>
+          {subtitle ? (
+            <p className="mt-1 text-[13px] leading-5 text-ink/50">{subtitle}</p>
+          ) : null}
         </div>
-
-        <div className="mt-3 space-y-3">{children}</div>
-
-        {footer ? (
-          <div className="mt-4 flex flex-wrap items-center justify-end gap-2">{footer}</div>
-        ) : null}
+        <button
+          type="button"
+          onClick={onClose}
+          className="-mr-2 min-h-[44px] shrink-0 px-2 text-[14px] text-ink/55 hover:text-ink"
+        >
+          <span className="note-underline">关闭</span>
+        </button>
       </div>
+
+      <div className="space-y-4 px-5 py-4">{children}</div>
+
+      {footer ? (
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-ink/15 px-5 py-4">
+          {footer}
+        </div>
+      ) : null}
     </dialog>
   );
 }

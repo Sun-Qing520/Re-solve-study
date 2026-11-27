@@ -23,99 +23,103 @@ export function QuestionCard({
     question.options.find((option) => option.id === question.correctOptionId)?.text ?? '';
 
   return (
-    <article className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+    <article>
       <h3 className="m-0">
         <button
           type="button"
           aria-expanded={isOpen}
           aria-controls={panelId}
           onClick={onToggle}
-          className="flex min-h-[44px] w-full items-center gap-2 px-3 py-2 text-left hover:bg-slate-50"
+          className="grid min-h-[64px] w-full grid-cols-[2.75rem_minmax(0,1fr)_auto] items-center gap-3 py-3 text-left hover:bg-mist/50"
         >
-          <span className="shrink-0 font-mono text-xs text-slate-500">{question.id}</span>
-          <span className="flex-1 text-sm font-medium text-slate-900">{question.title}</span>
-          <span className="shrink-0 text-xs text-slate-500">{question.module}</span>
-          {recordedCount > 0 ? (
-            <span className="shrink-0 rounded bg-emerald-50 px-1.5 py-0.5 text-xs text-emerald-800">
-              已录 {recordedCount}
+          <span className="self-start pt-1 font-mono text-[13px] leading-6 text-ink/45">
+            {question.id}
+          </span>
+          <span className="min-w-0">
+            <span className="block text-base font-medium leading-6 text-ink">{question.title}</span>
+            <span className="mt-0.5 block text-[13px] leading-5 text-ink/50">
+              {question.module} · {question.knowledgePoint}
+              {recordedCount > 0 ? ` · 已录 ${recordedCount} 次` : ''}
             </span>
-          ) : null}
-          <span className="shrink-0 text-xs text-slate-500">{isOpen ? '收起' : '展开'}</span>
+          </span>
+          <span className="note-underline shrink-0 self-start pt-1 text-[13px] text-ink/55">
+            {isOpen ? '收起' : '展开'}
+          </span>
         </button>
       </h3>
 
-      {isOpen && (
-        <div id={panelId} className="space-y-4 border-t border-slate-200 px-3 py-3">
-          <div>
-            <p className="text-xs text-slate-500">知识点</p>
-            <p className="mt-1 text-sm text-slate-800">{question.knowledgePoint}</p>
-          </div>
+      {isOpen ? (
+        <div id={panelId} className="border-t border-ink/10 bg-mist/60 px-4 py-5 sm:px-5">
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_14rem]">
+            <div className="min-w-0">
+              <p className="font-kai text-[13px] leading-5 text-ink/50">题干</p>
+              <MathText
+                text={question.stem}
+                className="mt-1.5 block text-[17px] leading-8 text-ink"
+              />
 
-          <div>
-            <p className="text-xs text-slate-500">题干</p>
-            <MathText
-              text={question.stem}
-              className="mt-1 block text-sm leading-6 text-slate-900"
-            />
-          </div>
+              <ol className="mt-4 space-y-2 border-t border-ink/10 pt-4">
+                {question.options.map((option) => (
+                  <li
+                    key={option.id}
+                    className="grid grid-cols-[1.5rem_minmax(0,1fr)] gap-2 text-base leading-7 text-ink"
+                  >
+                    <span className="font-semibold text-ink/45">{option.id}</span>
+                    <MathText text={option.text} className="min-w-0" />
+                  </li>
+                ))}
+              </ol>
+            </div>
 
-          <ol className="space-y-1">
-            {question.options.map((option) => (
-              <li key={option.id} className="flex gap-2 text-sm text-slate-900">
-                <span className="shrink-0 font-medium text-slate-500">{option.id}.</span>
-                <MathText text={option.text} className="min-w-0 flex-1" />
-              </li>
-            ))}
-          </ol>
-
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={() => onRecordWrong(question)}
-              className="min-h-[44px] rounded-md border border-slate-800 bg-slate-800 px-3 text-sm font-medium text-white hover:bg-slate-700"
-            >
-              我曾做错这道题
-            </button>
-            <p className="text-xs text-slate-500">记录后进入「待定位」，再完成错因自评与复训。</p>
-          </div>
-
-          <dl className="grid gap-2 text-sm sm:grid-cols-[6rem_1fr]">
-            <dt className="text-xs text-slate-500">错因类型</dt>
-            <dd className="flex flex-wrap gap-1">
-              {question.errorTypes.map((errorType) => (
-                <span
-                  key={errorType}
-                  className="rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-700"
+            <div className="space-y-4 border-t border-ink/10 pt-4 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
+              <div>
+                <p className="font-kai text-[13px] leading-5 text-ink/50">变式类型</p>
+                <p className="mt-1 text-[15px] leading-6 text-ink">
+                  {VARIANT_KIND_LABELS[question.variantKind]}
+                </p>
+              </div>
+              <div>
+                <p className="font-kai text-[13px] leading-5 text-ink/50">可能错因</p>
+                <ul className="mt-1 space-y-0.5 text-[13px] leading-6 text-ink/60">
+                  {question.errorTypes.map((errorType) => (
+                    <li key={errorType}>{ERROR_TYPE_LABELS[errorType]}</li>
+                  ))}
+                </ul>
+              </div>
+              <div className="border-t border-ink/10 pt-4">
+                <button
+                  type="button"
+                  onClick={() => onRecordWrong(question)}
+                  className="inline-flex min-h-[44px] items-center justify-center border border-ink bg-ink px-4 text-[15px] font-medium text-paper hover:bg-ink/80 active:bg-ink/70"
                 >
-                  {ERROR_TYPE_LABELS[errorType]}
-                </span>
-              ))}
-            </dd>
-            <dt className="text-xs text-slate-500">变式类型</dt>
-            <dd className="text-slate-700">{VARIANT_KIND_LABELS[question.variantKind]}</dd>
-          </dl>
+                  我曾做错这道题
+                </button>
+                <p className="mt-2 text-[13px] leading-6 text-ink/50">
+                  记录后进入「待定位」，完成错因自评后才能复训。
+                </p>
+              </div>
+            </div>
+          </div>
 
-          <details className="rounded-md border border-slate-200 bg-slate-50">
-            <summary className="min-h-[44px] cursor-pointer px-3 py-2 text-sm font-medium text-slate-800">
-              查看答案、提示与解析
+          <details className="mt-5 border-t border-ink/10">
+            <summary className="flex min-h-[44px] cursor-pointer items-center text-[14px] font-medium text-ink">
+              <span className="note-underline">查看答案、提示与解析</span>
             </summary>
-            <div className="space-y-4 border-t border-slate-200 px-3 py-3">
-              <p className="text-sm text-slate-900">
-                正确答案：
-                <span className="font-semibold">{question.correctOptionId}</span>
-                （选项 <MathText text={correctOptionText} />
-                ）；典型误选：{question.typicalWrongOptionId}。
+            <div className="space-y-5 pb-1 pt-3">
+              <p className="text-[15px] leading-7 text-ink">
+                正确答案：<span className="font-semibold">{question.correctOptionId}</span>（选项{' '}
+                <MathText text={correctOptionText} />）；典型误选：{question.typicalWrongOptionId}。
               </p>
-              <MathText text={question.typicalErrorNote} className="block text-sm text-slate-700" />
+              <MathText text={question.typicalErrorNote} className="block text-[15px] text-ink/75" />
 
               <div>
-                <p className="text-xs text-slate-500">
+                <p className="font-kai text-[13px] text-ink/50">
                   三级提示（复训时按级给出，第三级只给公式不报选项）
                 </p>
-                <ol className="mt-1 space-y-1">
+                <ol className="mt-1.5 space-y-1.5">
                   {question.hints.map((hint) => (
-                    <li key={hint.level} className="text-sm text-slate-800">
-                      <span className="text-slate-500">
+                    <li key={hint.level} className="text-[15px] leading-7 text-ink">
+                      <span className="text-[13px] text-ink/50">
                         {hint.level}·{HINT_KIND_LABELS[hint.kind]}：
                       </span>
                       <MathText text={hint.text} />
@@ -125,10 +129,13 @@ export function QuestionCard({
               </div>
 
               <div>
-                <p className="text-xs text-slate-500">分步解析</p>
-                <ol className="mt-1 space-y-1">
+                <p className="font-kai text-[13px] text-ink/50">分步解析</p>
+                <ol className="mt-1.5 space-y-1.5">
                   {question.solutionSteps.map((step, index) => (
-                    <li key={`${question.id}-step-${index}`} className="text-sm text-slate-800">
+                    <li
+                      key={`${question.id}-step-${index}`}
+                      className="text-[15px] leading-7 text-ink"
+                    >
                       <MathText text={step} />
                     </li>
                   ))}
@@ -137,7 +144,7 @@ export function QuestionCard({
             </div>
           </details>
         </div>
-      )}
+      ) : null}
     </article>
   );
 }

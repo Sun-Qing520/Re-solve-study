@@ -92,15 +92,15 @@ export function RecordWrongDialog({ question, open, onClose }: RecordWrongDialog
         }
       >
         <fieldset className="border-0 p-0">
-          <legend className="text-sm font-medium text-slate-900">你当时选错的选项</legend>
-          <p className="mt-1 text-xs leading-5 text-slate-500">
+          <legend className="text-[15px] font-medium text-ink">你当时选错的选项</legend>
+          <p className="mt-1 text-[13px] leading-5 text-ink/50">
             选择你真实选错的那一项；正确选项不能作为错误选项。
           </p>
           <div className="mt-2 space-y-1">
             {question.options.map((option, index) => (
               <label
                 key={option.id}
-                className="flex min-h-[44px] cursor-pointer items-start gap-2 rounded-md border border-slate-200 px-3 py-2 hover:bg-slate-50"
+                className="flex min-h-[44px] cursor-pointer items-start gap-2.5 border border-ink/15 px-3 py-2 hover:border-ink/40 hover:bg-mist/60"
               >
                 <input
                   ref={index === 0 ? firstOptionRef : undefined}
@@ -113,10 +113,10 @@ export function RecordWrongDialog({ question, open, onClose }: RecordWrongDialog
                     setError(null);
                     setDuplicateAcknowledged(false);
                   }}
-                  className="mt-1 size-4 shrink-0 accent-slate-800"
+                  className="mt-1.5 size-4 shrink-0 accent-ink"
                 />
-                <span className="min-w-0 flex-1 text-sm text-slate-900">
-                  <span className="font-medium text-slate-500">{option.id}.</span>{' '}
+                <span className="min-w-0 flex-1 text-[15px] leading-7 text-ink">
+                  <span className="font-medium text-ink/50">{option.id}.</span>{' '}
                   <MathText text={option.text} />
                 </span>
               </label>
@@ -125,7 +125,7 @@ export function RecordWrongDialog({ question, open, onClose }: RecordWrongDialog
         </fieldset>
 
         <div>
-          <label htmlFor={`note-${question.id}`} className="text-sm font-medium text-slate-900">
+          <label htmlFor={`note-${question.id}`} className="text-[15px] font-medium text-ink">
             备注（可选）
           </label>
           <textarea
@@ -135,17 +135,17 @@ export function RecordWrongDialog({ question, open, onClose }: RecordWrongDialog
             rows={3}
             onChange={(event) => setNote(event.target.value)}
             placeholder="例如：把 5 s 直接代进了位移公式"
-            className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400"
+            className="mt-1 w-full border border-ink/25 bg-paper px-3 py-2 text-[15px] leading-6 text-ink placeholder:text-ink/35"
           />
-          <p className="mt-1 text-xs text-slate-500">{`${note.length}/${NOTE_MAX_LENGTH} 字`}</p>
+          <p className="mt-1 text-[12px] text-ink/45">{`${note.length}/${NOTE_MAX_LENGTH} 字`}</p>
         </div>
 
-        <p className="text-xs leading-5 text-slate-500">
+        <p className="text-[13px] leading-5 text-ink/50">
           保存后初始状态为「待定位」，需要你再完成错因自评。
         </p>
 
         {error ? (
-          <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+          <p role="alert" className="border-l-2 border-signal py-2 pl-3 text-[14px] leading-6 text-ink">
             {error}
           </p>
         ) : null}
@@ -198,7 +198,7 @@ export function RecordWrongDialog({ question, open, onClose }: RecordWrongDialog
           </>
         }
       >
-        <p className="text-sm leading-6 text-slate-700">
+        <p className="text-[15px] leading-7 text-ink/75">
           记录已保存在当前浏览器。下一步请完成错因自评，之后才能进入复训练习。
         </p>
       </Modal>

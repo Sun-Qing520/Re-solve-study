@@ -1,42 +1,124 @@
 @import 'tailwindcss';
 
+@theme {
+  --color-ink: #000000;
+  --color-paper: #ffffff;
+  --color-mark: #ffffa2;
+  --color-signal: #ec3929;
+  --color-mist: #f2f2f2;
+
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei',
+    'Noto Sans CJK SC', sans-serif;
+  --font-kai: 'KaiTi', 'STKaiti', 'Kaiti SC', 'KaiTi_GB2312', serif;
+}
+
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
   }
 
   body {
-    @apply bg-slate-50 text-slate-900 antialiased;
-    font-family:
-      system-ui,
-      -apple-system,
-      'Segoe UI',
-      'PingFang SC',
-      'Microsoft YaHei',
-      sans-serif;
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  ::selection {
+    background-color: var(--color-mark);
+    color: var(--color-ink);
   }
 
   :focus-visible {
-    @apply outline-2 outline-offset-2 outline-sky-700;
+    outline: 2px solid var(--color-signal);
+    outline-offset: 3px;
   }
 
-  /* Preflight 会清掉 dialog 的默认外边距，这里恢复居中并统一遮罩 */
   dialog {
-    @apply m-auto;
+    margin: auto;
   }
 
   dialog::backdrop {
-    background: rgb(15 23 42 / 0.45);
+    background: rgb(0 0 0 / 0.4);
   }
 }
 
 @layer components {
+  /*
+   * 批注式下划线：默认一条黑色细基线，悬停/聚焦时黄色高亮从左向右覆盖，
+   * 黑色基线保留在最上层，形成「荧光笔 + 钢笔线」的双线效果。
+   * 只对 background-size 做过渡，并支持 reduced-motion 降级。
+   */
+  .note-underline {
+    background-image:
+      linear-gradient(currentColor, currentColor),
+      linear-gradient(var(--color-mark), var(--color-mark));
+    background-repeat: no-repeat;
+    background-position:
+      left 100%,
+      left 100%;
+    background-size:
+      100% 1px,
+      0% 58%;
+    padding-bottom: 0.1em;
+    transition: background-size 240ms ease;
+  }
+
+  .note-underline:hover,
+  .note-underline:focus-visible,
+  .note-underline.is-current,
+  a:focus-visible > .note-underline,
+  button:focus-visible > .note-underline,
+  summary:focus-visible > .note-underline {
+    background-size:
+      100% 1px,
+      100% 58%;
+  }
+
+  /* 选项行把原生 radio 视觉隐藏后，用整行红框提示键盘焦点 */
+  .option-row:focus-within {
+    outline: 2px solid var(--color-signal);
+    outline-offset: 2px;
+  }
+
+  .skip-link {
+    position: fixed;
+    top: 0.75rem;
+    left: 0.75rem;
+    z-index: 50;
+    background-color: var(--color-ink);
+    color: var(--color-paper);
+    padding: 0.5rem 0.75rem;
+    font-size: 0.875rem;
+    transform: translateY(-200%);
+    transition: transform 150ms ease;
+  }
+
+  .skip-link:focus-visible {
+    transform: translateY(0);
+    outline: 2px solid var(--color-signal);
+    outline-offset: 3px;
+  }
+
   /* 公式在窄屏下内部滚动，避免整页出现横向滚动条 */
   .math-block {
-    @apply my-2 overflow-x-auto;
+    margin-block: 0.5rem;
+    overflow-x: auto;
   }
 
   .math-block .katex-display {
-    @apply m-0 text-left;
+    margin: 0;
+    text-align: left;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .note-underline,
+  .skip-link {
+    transition: none;
   }
 }

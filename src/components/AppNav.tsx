@@ -9,22 +9,24 @@ const NAV_ITEMS = [
 
 export function AppNav() {
   return (
-    <nav aria-label="主导航" className="border-t border-slate-200 bg-slate-100">
-      <ul className="mx-auto grid max-w-3xl grid-cols-4 gap-1 px-2 py-2">
+    <nav aria-label="主导航" className="border-t border-ink/10">
+      <ul className="grid grid-cols-4 lg:block lg:space-y-0.5 lg:px-2 lg:py-2">
         {NAV_ITEMS.map((item) => (
           <li key={item.to}>
             <NavLink
               to={item.to}
               end
               className={({ isActive }) =>
-                `flex min-h-[44px] items-center justify-center rounded-md px-1 text-center text-[13px] font-medium sm:text-sm ${
-                  isActive
-                    ? 'bg-slate-800 text-white'
-                    : 'text-slate-700 hover:bg-slate-200 hover:text-slate-900'
+                `flex min-h-[44px] items-center justify-center px-1 text-[15px] text-ink/55 outline-offset-2 hover:text-ink lg:justify-start lg:px-4 lg:text-base ${
+                  isActive ? 'text-ink' : ''
                 }`
               }
             >
-              {item.label}
+              {({ isActive }) => (
+                <span className={`note-underline ${isActive ? 'is-current font-semibold' : ''}`}>
+                  {item.label}
+                </span>
+              )}
             </NavLink>
           </li>
         ))}

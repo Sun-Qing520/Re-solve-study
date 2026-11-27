@@ -3,9 +3,9 @@ import type { ComponentProps } from 'react';
 type ButtonVariant = 'primary' | 'secondary' | 'danger';
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
-  primary: 'border border-slate-800 bg-slate-800 text-white hover:bg-slate-700',
-  secondary: 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100',
-  danger: 'border border-red-700 bg-red-700 text-white hover:bg-red-600',
+  primary: 'border-ink bg-ink text-paper hover:bg-ink/80 active:bg-ink/70',
+  secondary: 'border-ink/30 bg-paper text-ink hover:border-ink hover:bg-mist active:bg-mist',
+  danger: 'border-signal bg-signal text-ink hover:bg-signal/85 active:bg-signal/75',
 };
 
 interface ButtonProps extends ComponentProps<'button'> {
@@ -16,7 +16,7 @@ export function Button({ variant = 'secondary', className = '', type = 'button',
   return (
     <button
       type={type}
-      className={`min-h-[44px] rounded-md px-4 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50 ${VARIANT_CLASSES[variant]} ${className}`}
+      className={`inline-flex min-h-[44px] items-center justify-center border px-4 text-[15px] font-medium leading-6 disabled:cursor-not-allowed disabled:border-ink/15 disabled:bg-ink/5 disabled:text-ink/35 ${VARIANT_CLASSES[variant]} ${className}`}
       {...rest}
     />
   );

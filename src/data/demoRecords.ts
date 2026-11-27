@@ -13,6 +13,11 @@ import { findQuestionById } from './questions';
 /** 演示记录统一前缀，避免被误读为真实学习成果。 */
 export const DEMO_NOTE_PREFIX = '演示数据：';
 
+/** 备注以演示前缀开头的记录，界面据此做轻量标注。 */
+export function isDemoRecord(record: { readonly note: string }): boolean {
+  return record.note.startsWith(DEMO_NOTE_PREFIX);
+}
+
 const HOUR_MS = 3_600_000;
 
 /** 以当前时间为锚点前后推移，保证演示日期始终贴合真实日历。 */

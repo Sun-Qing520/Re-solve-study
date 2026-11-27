@@ -49,7 +49,7 @@ export function ConfirmDialog({
         </>
       }
     >
-      <div className="text-sm leading-6 text-slate-700">{description}</div>
+      <div className="text-[15px] leading-7 text-ink/75">{description}</div>
     </Modal>
   );
 }
