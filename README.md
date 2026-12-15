@@ -1,5 +1,10 @@
 # 再解（Re-solve）
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-000000.svg)](LICENSE)
+[![CI](https://github.com/Sun-Qing520/Re-solve-study/actions/workflows/ci.yml/badge.svg)](https://github.com/Sun-Qing520/Re-solve-study/actions/workflows/ci.yml)
+[![Deploy](https://github.com/Sun-Qing520/Re-solve-study/actions/workflows/deploy.yml/badge.svg)](https://github.com/Sun-Qing520/Re-solve-study/actions/workflows/deploy.yml)
+[![Release](https://img.shields.io/github/v/release/Sun-Qing520/Re-solve-study?color=000000)](https://github.com/Sun-Qing520/Re-solve-study/releases)
+
 面向高考备考生的错题复训闭环 Web 应用（首期上线高考物理，后续扩展全科）。产品目标与约束见 [docs/product-spec.md](docs/product-spec.md)，版本演进见 [CHANGELOG.md](CHANGELOG.md)。
 
 在线访问（GitHub Pages）：https://sun-qing520.github.io/Re-solve-study/
@@ -234,3 +239,8 @@ src/
   尝试记录完整保留，重新复训通过后从 `+1 天` 的第一次回测重新开始；
 - 当天答对只称「当次复训通过」，完成全部三次回测才称「已掌握」；
 - 相邻回测间隔 1、3、7 天是当前产品规则，界面与本文档均已说明。
+
+## 开源协议与参与贡献
+
+- 本项目采用 [MIT License](LICENSE) 开源协议。
+- 欢迎通过 Issue 反馈问题或提出物理题勘误，参与开发请阅读 [CONTRIBUTING.md](CONTRIBUTING.md)、[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) 与 [SECURITY.md](SECURITY.md)。
