@@ -49,10 +49,10 @@ describe('filterQuestionBank 题模型检索', () => {
 });
 
 describe('variantCoverage 变式覆盖统计', () => {
-  it('统计已接入数量与尚未接入的题号', () => {
+  it('全部 24 道题均已接入，没有未接入题号', () => {
     const coverage = variantCoverage(questionTemplates, isVariantTemplateId);
-    expect(coverage.supportedCount).toBe(18);
-    expect(coverage.unsupportedIds).toEqual(['T19', 'T20', 'T21', 'T22', 'T23', 'T24']);
+    expect(coverage.supportedCount).toBe(24);
+    expect(coverage.unsupportedIds).toEqual([]);
   });
 
   it('全部接入时没有未接入题号', () => {

@@ -137,6 +137,18 @@ export function squareMetres(value: number): string {
   return math(`${formatNumber(value)}\\,\\mathrm{m^2}`);
 }
 
+export function celsius(value: number): string {
+  return math(`${formatNumber(value)}^\\circ\\mathrm{C}`);
+}
+
+export function degrees(value: number): string {
+  return math(`${formatNumber(value)}^\\circ`);
+}
+
+export function electronVolts(value: number): string {
+  return math(`${formatNumber(value)}\\,\\mathrm{eV}`);
+}
+
 /** 判断数值在浮点噪声内是至多两位小数的有限小数，保证选项格式统一且无精度尾巴。 */
 export function isTwoDecimalValue(value: number): boolean {
   if (!Number.isFinite(value)) {

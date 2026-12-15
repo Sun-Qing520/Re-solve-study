@@ -9,7 +9,7 @@ import { ERROR_TYPES, QUESTION_BANK_NOTICE, type ErrorType, type PhysicsModule, 
 import { useQuestionBank } from '../hooks/useQuestionBank';
 import { useWrongQuestions } from '../hooks/useWrongQuestions';
 import { filterQuestionBank, variantCoverage } from '../lib/questionFilter';
-import { isVariantTemplateId, supportedTemplateIds } from '../lib/variants/index';
+import { isVariantTemplateId } from '../lib/variants/index';
 
 type ModuleFilter = PhysicsModule | '全部';
 type ErrorFilter = ErrorType | '全部';
@@ -30,11 +30,6 @@ export function BankPage() {
     [bank, filter, keyword, errorFilter],
   );
   const coverage = useMemo(() => variantCoverage(bank, isVariantTemplateId), [bank]);
-  const supportedCount = supportedTemplateIds().length;
-  const unsupportedRange =
-    coverage.unsupportedIds.length > 0
-      ? `${coverage.unsupportedIds[0]}—${coverage.unsupportedIds[coverage.unsupportedIds.length - 1]}`
-      : '';
 
   const recordedCounts = new Map<string, number>();
   for (const record of records) {
@@ -59,14 +54,10 @@ export function BankPage() {
 
           <AsideBlock title="变式范围">
             <p>
-              目前 {supportedTemplateIds().join('、')} 共 {supportedCount} 道已接入变式引擎，
-              会在任务真正开始时生成参数化或条件组合变式。
+              {coverage.supportedCount === total
+                ? `全部 ${total} 道题模型均已接入变式引擎，会在任务真正开始时生成参数化或条件组合变式。`
+                : `已接入 ${coverage.supportedCount}/${total} 道变式引擎，其余暂按原题作答。`}
             </p>
-            {coverage.unsupportedIds.length > 0 ? (
-              <p className="mt-1.5">
-                其余 {coverage.unsupportedIds.length} 道（{unsupportedRange}）暂按原题作答，下一步即将接入变式。
-              </p>
-            ) : null}
             <p className="mt-1.5">变式会重新计算题干、选项、答案与解析，不是随机改数字。</p>
           </AsideBlock>
 
@@ -84,7 +75,7 @@ export function BankPage() {
       <PageHeading
         kicker={`题模型库 · ${total} 道种子题`}
         title="题模型库"
-        lead={`共 ${total} 道高考物理单选模型题，其中 ${coverage.supportedCount} 道已接入变式引擎。展开任意题目查看题干、选项与解析，并从详情记录「我曾做错这道题」。`}
+        lead={`共 ${total} 道高考物理单选模型题，已全部接入变式引擎。展开任意题目查看题干、选项与解析，并从详情记录「我曾做错这道题」。`}
         meta={
           <>
             <DemoBadge />
@@ -191,7 +182,7 @@ export function BankPage() {
       ) : null}
 
       <p className="mt-4 text-[13px] leading-5 text-ink/45">
-        题库内容为演示数据，题目、答案与解析来自项目内文档；已接入变式的题模型按种子生成变式，延迟回测按 1、3、7 天调度。
+        题库内容为演示数据，题目、答案与解析来自项目内文档；全部题模型按种子生成变式，延迟回测按 1、3、7 天调度。
       </p>
     </WorkbenchPage>
   );
