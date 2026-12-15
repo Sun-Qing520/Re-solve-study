@@ -1,14 +1,22 @@
-import { Link } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Button } from '../components/Button';
 import { DemoBadge } from '../components/DemoBadge';
+import { Modal } from '../components/Modal';
+import { WorkflowRibbon } from '../components/WorkflowRibbon';
 import { AsideBlock, Marker, PageHeading, WorkbenchPage } from '../components/Workbench';
-import { isDemoRecord } from '../data/demoRecords';
+import { createDemoRecords, isDemoRecord } from '../data/demoRecords';
 import { WRONG_QUESTION_STATUS_LABELS } from '../data/labels';
 import { findQuestionById } from '../data/questions';
+import { useNow } from '../hooks/useNow';
 import { useQuestionBank } from '../hooks/useQuestionBank';
+import { useScreening } from '../hooks/useScreening';
 import { useWrongQuestions } from '../hooks/useWrongQuestions';
+import { listActionableTasks, workflowStages } from '../lib/onboarding';
 import { reviewStageLabel } from '../lib/reviewSchedule';
 import { snapshotRecords } from '../lib/reviewStats';
-import type { WrongQuestion } from '../types/wrongQuestion';
+
+const DEMO_RECORD_COUNT = createDemoRecords(new Date()).length;
 
 function formatDueTime(iso: string | null): string {
   if (!iso) {
@@ -18,55 +26,22 @@ function formatDueTime(iso: string | null): string {
   return Number.isNaN(date.getTime()) ? iso : date.toLocaleString('zh-CN', { hour12: false });
 }
 
-interface TaskItem {
-  readonly record: WrongQuestion;
-  readonly kindLabel: string;
-  readonly detail: string;
-  readonly actionLabel: string;
-  readonly overdue: boolean;
-}
-
 export function TodayPage() {
+  const navigate = useNavigate();
   const { total, moduleCounts } = useQuestionBank();
-  const { records } = useWrongQuestions();
-  const now = new Date();
+  const { records, store } = useWrongQuestions();
+  const { passedCount } = useScreening();
+  const now = useNow();
+  const [announcement, setAnnouncement] = useState<string | null>(null);
+  const [introOpen, setIntroOpen] = useState(false);
+
   const snapshot = snapshotRecords(records, now);
   const { due, counts } = snapshot;
-
-  const pendingList = records
-    .filter((record) => record.status === 'needs_diagnosis' || record.status === 'needs_practice')
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-
-  const tasks: TaskItem[] = [];
-  for (const record of due.actionable) {
-    const question = findQuestionById(record.templateId);
-    if (!question) {
-      continue;
-    }
-    tasks.push({
-      record,
-      kindLabel: `第 ${record.reviewStage + 1} 次回测`,
-      detail: `到期时间 ${formatDueTime(record.dueAt)}${due.overdue.some((item) => item.id === record.id) ? '，逾期不会自动跳过' : ''}`,
-      actionLabel: '开始回测',
-      overdue: due.overdue.some((item) => item.id === record.id),
-    });
-  }
-  for (const record of pendingList) {
-    const question = findQuestionById(record.templateId);
-    if (!question) {
-      continue;
-    }
-    tasks.push({
-      record,
-      kindLabel: WRONG_QUESTION_STATUS_LABELS[record.status],
-      detail:
-        record.status === 'needs_practice'
-          ? '错因已定位，完成本轮复训即可安排第一次回测'
-          : '先完成错因自评，才能进入复训',
-      actionLabel: record.status === 'needs_practice' ? '开始复训' : '定位错因',
-      overdue: false,
-    });
-  }
+  const tasks = listActionableTasks(records, now);
+  const primaryTask = tasks[0] ?? null;
+  const remainingTasks = tasks.slice(1);
+  const stages = workflowStages(records, now);
+  const demoCount = records.filter(isDemoRecord).length;
 
   const nextUpcoming = due.upcoming[0];
   const nextUpcomingQuestion = nextUpcoming ? findQuestionById(nextUpcoming.templateId) : undefined;
@@ -79,47 +54,98 @@ export function TodayPage() {
 
   const actionableCount = due.actionable.length;
   const pendingCount = counts.needs_diagnosis + counts.needs_practice;
+  const isEmpty = records.length === 0;
 
-  const lead =
-    actionableCount > 0
-      ? `现在先完成 ${actionableCount} 条到期回测。回测答对才进入下一阶段，答错会退回待复训。`
+  const lead = isEmpty
+    ? '点击「开始做题」进入纯净做题画面：答对自动记为已会并换下一题，答错一键记入错题本并开始 1·3·7 天变式回测。'
+    : actionableCount > 0
+      ? `现在先完成 ${actionableCount} 条到期回测。点下方主按钮直接开始，答对进入下一阶段，答错退回待复训。`
       : pendingCount > 0
-        ? `今天没有到期回测。还有 ${pendingCount} 条错题等你定位错因或完成复训。`
-        : records.length > 0
-          ? nextUpcoming
-            ? `今天的任务已经清空。下一次回测在 ${formatDueTime(nextUpcoming.dueAt)}。`
-            : '今天的任务已经清空，所有回测都已按 1、3、7 天规则完成。'
-          : '还没有错题记录。从一道真实做错的题开始，走完记录、定位、复训、回测的完整流程。';
+        ? `今天没有到期回测，还有 ${pendingCount} 条错题待定位或待复训。点下方主按钮即可继续。`
+        : nextUpcoming
+          ? `今天的任务已经清空。下一次回测在 ${formatDueTime(nextUpcoming.dueAt)}。`
+          : '今天的任务已经清空，所有回测都已按 1、3、7 天规则完成。';
+
+  function loadDemoDirectly() {
+    const result = store.loadDemoRecords();
+    if (result.ok) {
+      setAnnouncement(
+        `已载入 ${DEMO_RECORD_COUNT} 条演示记录，现在可以直接点下方「现在先做这一题」体验回测；熟悉后随时可在错题本一键清空。`,
+      );
+      return;
+    }
+    setAnnouncement(`演示数据已在当前页面生效，但未写入本地存储。${result.message ?? ''}`);
+  }
+
+  function enterScreenMode() {
+    setIntroOpen(false);
+    navigate('/screen');
+  }
 
   return (
     <WorkbenchPage
       aside={
         <>
-          <AsideBlock title="今日概览">
-            <dl className="space-y-0">
-              {[
-                { label: '今日到期回测', value: due.dueToday.length, mark: due.dueToday.length > 0 },
-                { label: '逾期未回测', value: due.overdue.length, signal: due.overdue.length > 0 },
-                { label: WRONG_QUESTION_STATUS_LABELS.needs_diagnosis, value: counts.needs_diagnosis },
-                { label: WRONG_QUESTION_STATUS_LABELS.needs_practice, value: counts.needs_practice },
-                { label: WRONG_QUESTION_STATUS_LABELS.waiting_review, value: counts.waiting_review },
-                { label: WRONG_QUESTION_STATUS_LABELS.mastered, value: counts.mastered },
-              ].map((item) => (
-                <div
-                  key={item.label}
-                  className="flex items-baseline justify-between gap-3 border-b border-ink/10 py-1.5 last:border-b-0"
-                >
-                  <dt className={item.signal ? 'text-signal' : undefined}>{item.label}</dt>
-                  <dd className={`text-[17px] font-semibold tabular-nums ${item.signal ? 'text-signal' : 'text-ink'}`}>
-                    {item.mark ? <Marker>{item.value}</Marker> : item.value}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-            <p className="mt-2 text-[12px] leading-5 text-ink/40">
-              数量与错题本、学习记录取自同一份本地记录。
-            </p>
-          </AsideBlock>
+          {isEmpty ? (
+            <AsideBlock title="3 步上手">
+              <ol className="space-y-2">
+                <li>
+                  <span className="font-medium text-ink">1. 点击「开始做题」</span>
+                  <span className="block text-[12px] leading-5 text-ink/50">
+                    进入无干扰做题画面，全库 {total} 道题可按模块切换或换题。
+                  </span>
+                </li>
+                <li>
+                  <span className="font-medium text-ink">2. 答对记已会，答错一键录错</span>
+                  <span className="block text-[12px] leading-5 text-ink/50">
+                    答错自动带入错选项，一步定位错因后立即变式复训。
+                  </span>
+                </li>
+                <li>
+                  <span className="font-medium text-ink">3. 按 1·3·7 天回测掌握</span>
+                  <span className="block text-[12px] leading-5 text-ink/50">
+                    之后每天打开「今日」，点最上面的主按钮即可。
+                  </span>
+                </li>
+              </ol>
+              {passedCount > 0 ? (
+                <p className="mt-3 border-t border-ink/10 pt-2 text-[13px] text-ink/75">
+                  当前已会：<Marker>{passedCount}</Marker> / {total} 题
+                </p>
+              ) : null}
+            </AsideBlock>
+          ) : (
+            <AsideBlock title="今日概览">
+              <dl className="space-y-0">
+                {[
+                  { label: '今日到期回测', value: due.dueToday.length, mark: due.dueToday.length > 0 },
+                  { label: '逾期未回测', value: due.overdue.length, signal: due.overdue.length > 0 },
+                  { label: WRONG_QUESTION_STATUS_LABELS.needs_diagnosis, value: counts.needs_diagnosis },
+                  { label: WRONG_QUESTION_STATUS_LABELS.needs_practice, value: counts.needs_practice },
+                  { label: WRONG_QUESTION_STATUS_LABELS.waiting_review, value: counts.waiting_review },
+                  { label: WRONG_QUESTION_STATUS_LABELS.mastered, value: counts.mastered },
+                  ...(passedCount > 0 ? [{ label: '初筛已会', value: passedCount }] : []),
+                ].map((item) => (
+                  <div
+                    key={item.label}
+                    className="flex items-baseline justify-between gap-3 border-b border-ink/10 py-1.5 last:border-b-0"
+                  >
+                    <dt className={item.signal ? 'text-signal' : undefined}>{item.label}</dt>
+                    <dd
+                      className={`text-[17px] font-semibold tabular-nums ${
+                        item.signal ? 'text-signal' : 'text-ink'
+                      }`}
+                    >
+                      {item.mark ? <Marker>{item.value}</Marker> : item.value}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="mt-2 text-[12px] leading-5 text-ink/40">
+                数量与错题本、学习记录取自同一份本地记录。
+              </p>
+            </AsideBlock>
+          )}
 
           <AsideBlock title="回测规则">
             <p>相邻回测间隔依次为 1、3、7 天，这是当前产品规则。</p>
@@ -144,145 +170,290 @@ export function TodayPage() {
         </>
       }
     >
-      <PageHeading kicker={dateLabel} title="今日" lead={lead} />
+      <PageHeading
+        kicker={isEmpty ? `今日 · ${dateLabel}` : dateLabel}
+        title={isEmpty ? '开始第一道错题复训' : '今日'}
+        lead={lead}
+      />
 
-      {records.length === 0 ? (
-        <section className="mt-8 border border-ink/15">
-          <div className="border-b border-ink/10 bg-mist/60 px-4 py-2.5">
-            <h3 className="font-kai text-[15px] leading-6">从一道真实错题开始</h3>
-          </div>
-          <div className="px-4 py-5">
-            <p className="text-base leading-7 text-ink/75">
-              选一道真正做错过的题，记录当时的错误选项，比收藏一道「看起来会错」的题更有用。
+      <WorkflowRibbon mode="overview" stages={stages} empty={isEmpty} />
+
+      {announcement ? (
+        <p
+          role="status"
+          className="mt-5 border-l-2 border-ink bg-mark/40 py-2.5 pl-3 pr-3 text-[14px] leading-6 text-ink"
+        >
+          {announcement}
+        </p>
+      ) : null}
+
+      {isEmpty ? (
+        <div className="mt-7 space-y-5">
+          <section className="border-2 border-ink bg-paper p-6" aria-labelledby="start-screen-heading">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h3 id="start-screen-heading" className="text-[20px] font-semibold text-ink">
+                进入纯净做题，找出真正会错的题
+              </h3>
+              {passedCount > 0 ? (
+                <span className="text-[13px] tabular-nums text-ink/55">
+                  已会 {passedCount}/{total} 题
+                </span>
+              ) : null}
+            </div>
+            <p className="mt-2 text-[15px] leading-7 text-ink/65">
+              系统从全部 {total} 道高考物理高频题中出题，做题时界面无多余干扰；答对自动记住已会，答错一键加入错题本。
             </p>
-            <ol className="mt-3 space-y-1.5 text-[15px] leading-7 text-ink/65">
-              <li>1. 打开题模型库，展开任意一道题；</li>
-              <li>2. 点「我曾做错这道题」，选择你当时的错误选项；</li>
-              <li>3. 在错题本完成错因自评，然后开始复训。</li>
-            </ol>
-            <div className="mt-4 flex flex-wrap gap-2">
+            <div className="mt-5 flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setIntroOpen(true)}
+                className="inline-flex min-h-[48px] items-center justify-center border border-ink bg-ink px-6 text-[15px] font-medium text-paper hover:bg-ink/80 active:bg-ink/70"
+              >
+                开始做题 →
+              </button>
               <Link
                 to="/bank"
-                className="inline-flex min-h-[44px] items-center justify-center border border-ink bg-ink px-4 text-[15px] font-medium text-paper hover:bg-ink/80 active:bg-ink/70"
+                className="inline-flex min-h-[48px] items-center justify-center border border-ink/30 bg-paper px-4 text-[15px] font-medium text-ink hover:border-ink hover:bg-mist"
               >
-                从题模型库开始
-              </Link>
-              <Link
-                to="/wrong?demo=1"
-                className="inline-flex min-h-[44px] items-center justify-center border border-ink/30 px-4 text-[15px] font-medium text-ink hover:border-ink hover:bg-mist"
-              >
-                载入演示数据
+                先浏览全部 {total} 题
               </Link>
             </div>
+          </section>
+
+          <div className="flex flex-col gap-3 border border-ink/20 bg-mist/40 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+            <div className="min-w-0">
+              <p className="text-[15px] font-medium leading-6 text-ink">
+                想先看完整 1·3·7 天回测效果？一键载入 {DEMO_RECORD_COUNT} 条演示记录
+              </p>
+              <p className="mt-0.5 text-[13px] leading-5 text-ink/55">
+                包含今日到期、逾期回测、待复训和已掌握示例，随时可在「错题本」一键清空恢复空白。
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={loadDemoDirectly}
+              className="inline-flex min-h-[44px] shrink-0 items-center justify-center border border-ink/40 bg-paper px-4 text-[14px] font-medium text-ink hover:border-ink hover:bg-mark/50"
+            >
+              一键体验演示数据
+            </button>
           </div>
-        </section>
-      ) : null}
-
-      <section className="mt-8" aria-labelledby="today-tasks">
-        <div className="flex items-baseline justify-between border-b border-ink pb-2">
-          <h3 id="today-tasks" className="text-base font-semibold">
-            现在要做
-          </h3>
-          <p className="text-[13px] text-ink/50">{tasks.length > 0 ? `${tasks.length} 项` : '暂无'}</p>
         </div>
+      ) : (
+        <>
+          {demoCount > 0 ? (
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-l-2 border-ink/30 bg-mist/50 py-2 pl-3 pr-3 text-[13px] leading-5 text-ink/65">
+              <span>
+                当前包含 {demoCount} 条演示记录，用于熟悉流程；要切换为自己的真实错题可随时清空。
+              </span>
+              <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                <Link to="/bank" className="text-ink">
+                  <span className="note-underline">去录真实错题</span>
+                </Link>
+                <Link to="/wrong" className="text-ink">
+                  <span className="note-underline">去错题本管理数据</span>
+                </Link>
+              </span>
+            </div>
+          ) : null}
 
-        {tasks.length === 0 ? (
-          <p className="border-b border-ink/10 py-4 text-[15px] leading-7 text-ink/60">
-            {records.length === 0
-              ? '录入第一条错题后，这里会按优先级列出今天要处理的任务。'
-              : nextUpcoming && nextUpcomingQuestion
-                ? `没有需要立即作答的任务。下一次回测：${nextUpcomingQuestion.id} ${nextUpcomingQuestion.title}，${formatDueTime(nextUpcoming.dueAt)}。`
-                : '没有需要立即作答的任务，所有回测都已完成。'}
-          </p>
-        ) : (
-          <ul>
-            {tasks.map((task) => {
-              const question = findQuestionById(task.record.templateId);
-              if (!question) {
-                return null;
-              }
-              const to =
-                task.actionLabel === '定位错因'
-                  ? `/wrong?focus=${encodeURIComponent(task.record.id)}`
-                  : `/practice/${task.record.id}`;
-              return (
-                <li
-                  key={task.record.id}
-                  className="grid gap-3 border-b border-ink/10 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
-                >
+          <section className="mt-7" aria-labelledby="primary-action-heading">
+            {primaryTask ? (
+              <div className="border-2 border-ink bg-paper p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] leading-5">
+                    <span className="bg-mark px-1.5 py-0.5 font-semibold text-ink">
+                      现在先做这一题
+                    </span>
+                    <span className="border border-ink/25 px-1.5 py-0.5 font-medium text-ink/75">
+                      {primaryTask.kindLabel}
+                    </span>
+                    {primaryTask.overdue ? (
+                      <span className="font-semibold text-signal">已逾期</span>
+                    ) : null}
+                    <span className="font-mono text-ink/45">{primaryTask.question.id}</span>
+                    {isDemoRecord(primaryTask.record) ? (
+                      <span className="text-[12px] text-ink/40">演示记录</span>
+                    ) : null}
+                  </div>
+                  <p className="text-[12px] text-ink/45">共 {tasks.length} 项待处理</p>
+                </div>
+
+                <div className="mt-3 grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
                   <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] leading-5">
-                      <span className="border border-ink/25 px-1.5 py-0.5 font-medium text-ink/70">
-                        {task.kindLabel}
-                      </span>
-                      {task.overdue ? (
-                        <span className="font-semibold text-signal">已逾期</span>
-                      ) : null}
-                      <span className="font-mono text-ink/40">{question.id}</span>
-                      {isDemoRecord(task.record) ? (
-                        <span className="text-[12px] text-ink/40">演示记录</span>
-                      ) : null}
-                    </div>
-                    <p className="mt-1.5 text-base font-medium leading-6 text-ink">{question.title}</p>
-                    <p className="mt-0.5 text-[13px] leading-5 text-ink/50">{task.detail}</p>
+                    <h3
+                      id="primary-action-heading"
+                      className="text-[20px] font-semibold leading-snug text-ink"
+                    >
+                      {primaryTask.question.title}
+                    </h3>
+                    <p className="mt-1 text-[14px] leading-6 text-ink/65">
+                      {primaryTask.question.module} · {primaryTask.question.knowledgePoint}
+                    </p>
+                    <p className="mt-1 text-[13px] leading-5 text-ink/55">{primaryTask.detail}</p>
                   </div>
                   <Link
-                    to={to}
-                    className="inline-flex min-h-[44px] items-center justify-center border border-ink bg-ink px-4 text-[15px] font-medium text-paper hover:bg-ink/80 active:bg-ink/70 sm:justify-self-end"
+                    to={primaryTask.to}
+                    className="inline-flex min-h-[48px] items-center justify-center border border-ink bg-ink px-5 text-[15px] font-medium text-paper hover:bg-ink/80 active:bg-ink/70"
                   >
-                    {task.actionLabel}
+                    {primaryTask.ctaLabel} →
                   </Link>
-                </li>
-              );
-            })}
-          </ul>
-        )}
+                </div>
+              </div>
+            ) : (
+              <div className="border border-ink/20 bg-mist/40 p-5">
+                <h3 id="primary-action-heading" className="text-base font-semibold text-ink">
+                  今天需要立即作答的任务已清空
+                </h3>
+                <p className="mt-1.5 text-[15px] leading-7 text-ink/70">
+                  {nextUpcoming && nextUpcomingQuestion
+                    ? `下一次回测：${nextUpcomingQuestion.id} ${nextUpcomingQuestion.title}，安排在 ${formatDueTime(nextUpcoming.dueAt)}。`
+                    : '所有错题都已完成 1、3、7 天回测。你可以继续做新题摸底或去题模型库试练变式。'}
+                </p>
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIntroOpen(true)}
+                    className="inline-flex min-h-[44px] items-center justify-center border border-ink bg-ink px-5 text-[15px] font-medium text-paper hover:bg-ink/80"
+                  >
+                    开始做题 →
+                  </button>
+                  <Link
+                    to="/bank"
+                    className="inline-flex min-h-[44px] items-center justify-center border border-ink/30 bg-paper px-4 text-[15px] font-medium text-ink hover:border-ink hover:bg-mist"
+                  >
+                    浏览题模型库
+                  </Link>
+                </div>
+              </div>
+            )}
+          </section>
 
-        {due.overdue.length > 0 ? (
-          <p className="mt-2 text-[13px] leading-5 text-ink/45">
-            其中 {due.overdue.length} 条已逾期。逾期不会自动跳过，答错仍会退回待复训并累计复发次数。
-          </p>
-        ) : null}
-      </section>
+          {remainingTasks.length > 0 ? (
+            <section className="mt-8" aria-labelledby="today-tasks">
+              <div className="flex items-baseline justify-between border-b border-ink pb-2">
+                <h3 id="today-tasks" className="text-base font-semibold">
+                  其余待办
+                </h3>
+                <p className="text-[13px] text-ink/50">{remainingTasks.length} 项</p>
+              </div>
 
-      {due.upcoming.length > 0 ? (
-        <section className="mt-8" aria-labelledby="today-upcoming">
-          <div className="flex items-baseline justify-between border-b border-ink/15 pb-2">
-            <h3 id="today-upcoming" className="font-kai text-[15px] leading-6 text-ink/70">
-              还没到期
-            </h3>
-            <p className="text-[13px] text-ink/50">{due.upcoming.length} 条</p>
-          </div>
-          <ul>
-            {due.upcoming.map((record) => {
-              const question = findQuestionById(record.templateId);
-              if (!question) {
-                return null;
-              }
-              return (
-                <li
-                  key={record.id}
-                  className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-ink/10 py-3"
-                >
-                  <p className="min-w-0 text-[15px] leading-6 text-ink/75">
-                    <span className="font-mono text-[13px] text-ink/40">{question.id}</span>{' '}
-                    {question.title}
-                    {isDemoRecord(record) ? (
-                      <span className="ml-2 text-[12px] text-ink/35">演示记录</span>
-                    ) : null}
-                  </p>
-                  <p className="text-[13px] leading-5 text-ink/50">
-                    {reviewStageLabel(record.reviewStage).split('（')[0]}｜{formatDueTime(record.dueAt)}
-                  </p>
-                </li>
-              );
-            })}
-          </ul>
-          <p className="mt-2 text-[13px] leading-5 text-ink/45">
-            未到期只显示时间，不提供提前作答入口，也不会提前展示下一轮题面。
-          </p>
-        </section>
-      ) : null}
+              <ul>
+                {remainingTasks.map((task) => (
+                  <li
+                    key={task.record.id}
+                    className="grid gap-3 border-b border-ink/10 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] leading-5">
+                        <span className="border border-ink/25 px-1.5 py-0.5 font-medium text-ink/70">
+                          {task.kindLabel}
+                        </span>
+                        {task.overdue ? (
+                          <span className="font-semibold text-signal">已逾期</span>
+                        ) : null}
+                        <span className="font-mono text-ink/40">{task.question.id}</span>
+                        {isDemoRecord(task.record) ? (
+                          <span className="text-[12px] text-ink/40">演示记录</span>
+                        ) : null}
+                      </div>
+                      <p className="mt-1.5 text-base font-medium leading-6 text-ink">
+                        {task.question.title}
+                      </p>
+                      <p className="mt-0.5 text-[13px] leading-5 text-ink/50">{task.detail}</p>
+                    </div>
+                    <Link
+                      to={task.to}
+                      className="inline-flex min-h-[44px] items-center justify-center border border-ink/35 bg-paper px-4 text-[15px] font-medium text-ink hover:border-ink hover:bg-mist sm:justify-self-end"
+                    >
+                      {task.actionLabel}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+
+              {due.overdue.length > 0 ? (
+                <p className="mt-2 text-[13px] leading-5 text-ink/45">
+                  其中 {due.overdue.length} 条已逾期。逾期不会自动跳过，答错仍会退回待复训并累计复发次数。
+                </p>
+              ) : null}
+            </section>
+          ) : null}
+
+          {due.upcoming.length > 0 ? (
+            <section className="mt-8" aria-labelledby="today-upcoming">
+              <div className="flex items-baseline justify-between border-b border-ink/15 pb-2">
+                <h3 id="today-upcoming" className="font-kai text-[15px] leading-6 text-ink/70">
+                  还没到期
+                </h3>
+                <p className="text-[13px] text-ink/50">{due.upcoming.length} 条</p>
+              </div>
+              <ul>
+                {due.upcoming.map((record) => {
+                  const question = findQuestionById(record.templateId);
+                  if (!question) {
+                    return null;
+                  }
+                  return (
+                    <li
+                      key={record.id}
+                      className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-ink/10 py-3"
+                    >
+                      <p className="min-w-0 text-[15px] leading-6 text-ink/75">
+                        <span className="font-mono text-[13px] text-ink/40">{question.id}</span>{' '}
+                        {question.title}
+                        {isDemoRecord(record) ? (
+                          <span className="ml-2 text-[12px] text-ink/35">演示记录</span>
+                        ) : null}
+                      </p>
+                      <p className="text-[13px] leading-5 text-ink/50">
+                        {reviewStageLabel(record.reviewStage).split('（')[0]}｜{formatDueTime(record.dueAt)}
+                      </p>
+                    </li>
+                  );
+                })}
+              </ul>
+              <p className="mt-2 text-[13px] leading-5 text-ink/45">
+                未到期只显示时间，不提供提前作答入口，也不会提前展示下一轮题面。
+              </p>
+            </section>
+          ) : null}
+
+          {primaryTask ? (
+            <div className="mt-8 border-t border-ink/15 pt-4">
+              <button
+                type="button"
+                onClick={() => setIntroOpen(true)}
+                className="inline-flex min-h-[44px] items-center text-[14px] text-ink/65 hover:text-ink"
+              >
+                <span className="note-underline">想继续排查新题？开始做题 →</span>
+              </button>
+            </div>
+          ) : null}
+        </>
+      )}
+
+      <Modal
+        open={introOpen}
+        title="做题说明"
+        subtitle={`共 ${total} 道高考物理高频题，进入后为无干扰做题画面`}
+        onClose={() => setIntroOpen(false)}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setIntroOpen(false)}>
+              取消
+            </Button>
+            <Button variant="primary" onClick={enterScreenMode}>
+              我知道了
+            </Button>
+          </>
+        }
+      >
+        <ol className="space-y-2.5 text-[15px] leading-7 text-ink/85">
+          <li>1. 每次呈现一道完整单选题，可随时按模块筛选或点「换一题」。</li>
+          <li>2. 答对后系统自动记为「已会」并跳过，后续不再重复出现。</li>
+          <li>3. 答错后可一键加入错题本并定位错因，进入 1·3·7 天变式回测。</li>
+        </ol>
+      </Modal>
     </WorkbenchPage>
   );
 }
