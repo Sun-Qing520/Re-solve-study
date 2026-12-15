@@ -91,7 +91,10 @@ export function DiagnosisDialog({
 
       <div>
         <p className="font-kai text-[15px] text-ink/70">基于典型误选的规则建议</p>
-        <p className="mt-1.5 text-[15px] leading-7 text-ink/75">{advice.suggestion}</p>
+        <MathText
+          text={advice.suggestion}
+          className="mt-1.5 block text-[15px] leading-7 text-ink/75"
+        />
         <p className="mt-1 text-[13px] leading-5 text-ink/50">{advice.basis}</p>
       </div>
 
