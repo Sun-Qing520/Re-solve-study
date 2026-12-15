@@ -7,6 +7,7 @@ import {
   assignOptions,
   buildHints,
   createRandomStream,
+  formatNumber,
   metres,
   metresPerSecond,
   metresPerSecondSquared,
@@ -25,8 +26,11 @@ import {
  * 位移取 $x=v_0T+\frac{1}{2}aT^2$，路程分段累加：停车前 $\frac{v_0^2}{2|a|}$、反向阶段 $\frac{1}{2}|a|(T-t_0)^2$。
  */
 
-/** 减速度大小取偶数，配合整数停车时间，位移与路程都是整数，小数格式天然统一。 */
-const DECELERATIONS = [2, 4] as const;
+/**
+ * 减速度取 0.5 的整数倍、停车时间取整数：v0、位移与路程都是 0.25 的整数倍，
+ * 二进制下精确表示，两位小数格式天然统一，无浮点误差。
+ */
+const DECELERATIONS = [1, 2, 2.5, 3, 4, 5] as const;
 const STOP_TIMES = [3, 4, 5, 6, 7, 8] as const;
 
 const TEMPLATE_ID = 'T01';
@@ -67,11 +71,11 @@ function buildTexts(
       `减速段路程 $s_1=\\frac{v_0^2}{2|a|}$，反向段路程 $s_2=\\frac{1}{2}|a|(T-t_0)^2$，位移用 $x=v_0T+\\frac{1}{2}aT^2$。`,
     ),
     solutionSteps: [
-      `速度减为零的时刻 $t_0=\\frac{v_0}{|a|}=\\frac{${String(v0)}}{${String(deceleration)}}=${String(t0)}\\,\\mathrm{s}$，小于 $T=${String(T)}\\,\\mathrm{s}$。`,
-      `因此第 ${secondRange(t0, T)} 质点反向运动，末速度 $v=v_0+aT=${String(v0)}-${String(deceleration)}\\times${String(T)}=${String(endVelocity)}\\,\\mathrm{m/s}$。`,
-      `位移 $x=v_0T+\\frac{1}{2}aT^2=${String(v0)}\\times${String(T)}-\\frac{1}{2}\\times${String(deceleration)}\\times${String(T)}^2=${String(x)}\\,\\mathrm{m}$，仍沿 $x$ 轴正方向。`,
-      `停车前路程 $s_1=\\frac{v_0^2}{2|a|}=\\frac{${String(v0)}^2}{2\\times${String(deceleration)}}=${String(s1)}\\,\\mathrm{m}$，反向阶段（$${String(back)}\\,\\mathrm{s}$）路程 $s_2=\\frac{1}{2}|a|(T-t_0)^2=\\frac{1}{2}\\times${String(deceleration)}\\times${String(back)}^2=${String(s2)}\\,\\mathrm{m}$。`,
-      `总路程 $s=s_1+s_2=${String(s1)}+${String(s2)}=${String(s)}\\,\\mathrm{m}$，位移大小为 $${String(x)}\\,\\mathrm{m}$，所以选 ${correctOptionId}。`,
+      `速度减为零的时刻 $t_0=\\frac{v_0}{|a|}=\\frac{${formatNumber(v0)}}{${formatNumber(deceleration)}}=${formatNumber(t0)}\\,\\mathrm{s}$，小于 $T=${formatNumber(T)}\\,\\mathrm{s}$。`,
+      `因此第 ${secondRange(t0, T)} 质点反向运动，末速度 $v=v_0+aT=${formatNumber(v0)}-${formatNumber(deceleration)}\\times${formatNumber(T)}=${formatNumber(endVelocity)}\\,\\mathrm{m/s}$。`,
+      `位移 $x=v_0T+\\frac{1}{2}aT^2=${formatNumber(v0)}\\times${formatNumber(T)}-\\frac{1}{2}\\times${formatNumber(deceleration)}\\times${formatNumber(T)}^2=${formatNumber(x)}\\,\\mathrm{m}$，仍沿 $x$ 轴正方向。`,
+      `停车前路程 $s_1=\\frac{v_0^2}{2|a|}=\\frac{${formatNumber(v0)}^2}{2\\times${formatNumber(deceleration)}}=${formatNumber(s1)}\\,\\mathrm{m}$，反向阶段（$${formatNumber(back)}\\,\\mathrm{s}$）路程 $s_2=\\frac{1}{2}|a|(T-t_0)^2=\\frac{1}{2}\\times${formatNumber(deceleration)}\\times${formatNumber(back)}^2=${formatNumber(s2)}\\,\\mathrm{m}$。`,
+      `总路程 $s=s_1+s_2=${formatNumber(s1)}+${formatNumber(s2)}=${formatNumber(s)}\\,\\mathrm{m}$，位移大小为 $${formatNumber(x)}\\,\\mathrm{m}$，所以选 ${correctOptionId}。`,
     ],
   };
 }

@@ -10,7 +10,7 @@ import {
   reviewPassedMessage,
   reviewStageLabel,
 } from '../lib/reviewSchedule';
-import { attemptQuestionView, displayQuestionView, isTaskActive, variantModeLabel } from '../lib/variantFlow';
+import { attemptQuestionView, canStartNextVariant, displayQuestionView, isTaskActive, variantModeLabel } from '../lib/variantFlow';
 import { useWrongQuestions } from '../hooks/useWrongQuestions';
 import type { OptionId } from '../types/question';
 import { MathText } from '../components/MathText';
@@ -114,6 +114,8 @@ export function PracticePage() {
       ? displayView.hints.find((hint) => hint.level === record.hintProgress + 1)
       : undefined;
   const mastered = record.status === 'mastered';
+  // 答错且答案已揭晓时，允许主动换一道避开历史的新变式，不必对着已亮答案的题重选。
+  const canReroll = canStartNextVariant(record);
 
   const completedPractice =
     lastAttempt !== undefined && lastAttempt.kind === 'practice' && !taskActive;
@@ -124,7 +126,9 @@ export function PracticePage() {
       ? '这道错题还处于「待定位」，需要先完成错因自评才能练习。'
       : record.status === 'needs_practice'
         ? lastAttempt
-          ? '本轮复训已提交。答错可重新作答，并按级解锁提示。'
+          ? canReroll
+            ? '本轮复训已提交。答错可重新作答、按级解锁提示，或换一道同型新变式重测。'
+            : '本轮复训已提交。答错可重新作答，并按级解锁提示。'
           : '答对本轮题目后才会安排第一次延迟回测；提交前不显示答案与解析。'
         : taskActive
           ? `本次为${reviewStageLabel(record.reviewStage)}，回测过程中不提供提示。`
@@ -144,6 +148,16 @@ export function PracticePage() {
       : store.submitAttempt(record.id, selected);
     if (!result.ok) {
       setFeedback(result.message ?? '提交失败，请重试。');
+      return;
+    }
+    setFeedback(null);
+    setSelected('');
+  };
+
+  const reroll = () => {
+    const result = store.nextVariant(record.id);
+    if (!result.ok) {
+      setFeedback(result.message ?? '换新变式失败，请重试。');
       return;
     }
     setFeedback(null);
@@ -196,7 +210,7 @@ export function PracticePage() {
           </AsideBlock>
 
           <AsideBlock title="作答规则">
-            <p>复训答对只算「当次复训通过」，答错可重做并按级解锁提示。</p>
+            <p>复训答对只算「当次复训通过」，答错可重做、按级解锁提示，或换一道同型新变式重测。</p>
             <p className="mt-1.5">回测不提供提示；答错退回待复训，阶段重置并累计一次复发。</p>
             <p className="mt-1.5">相邻回测间隔依次为 1、3、7 天，完成三次回测才标记已掌握。</p>
           </AsideBlock>
@@ -358,10 +372,21 @@ export function PracticePage() {
               {isReview ? '提交回测答案' : '提交答案'}
             </button>
           ) : null}
+          {taskActive && canReroll ? (
+            <button
+              type="button"
+              onClick={reroll}
+              className="inline-flex min-h-[44px] items-center justify-center border border-ink/30 px-4 text-[15px] font-medium text-ink hover:border-ink hover:bg-mist"
+            >
+              换一道同型新变式重测
+            </button>
+          ) : null}
           <p className="text-[13px] leading-5 text-ink/45">
             {taskActive
               ? marksVisible
-                ? '上次所选与正确答案已标注；重新选择并提交即可开始下一轮。'
+                ? canReroll
+                  ? '上次所选与正确答案已标注；可重选提交，或换一道新变式隐藏答案重新作答。'
+                  : '上次所选与正确答案已标注；重新选择并提交即可开始下一轮。'
                 : '提交前不显示答案与解析。'
               : '本轮已结束，选项不可作答。'}
           </p>

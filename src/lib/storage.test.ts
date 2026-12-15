@@ -369,4 +369,32 @@ describe('变式快照的本地数据兼容', () => {
     expect(restored).toEqual(snapshot);
     expect(validateVariant(restored ?? snapshot)).toEqual([]);
   });
+
+  it('新版 T08 逆向设问快照原样读回并通过校验', () => {
+    const storage = createMemoryStorage();
+    const at = new Date('2026-11-24T09:00:00.000Z');
+    const reverse = Array.from({ length: 200 }, (_, index) => generateVariant('T08', index * 31 + 7, at)).find(
+      (candidate) => candidate.params.mode === 'reverse',
+    );
+    if (!reverse) throw new Error('应当能生成逆向设问的 T08 变式');
+    saveWrongQuestions([{ ...VALID, templateId: 'T08', activeVariant: reverse }], storage);
+    const restored = loadWrongQuestions(storage).records[0]?.activeVariant;
+    expect(restored).toEqual(reverse);
+    expect(validateVariant(restored ?? reverse)).toEqual([]);
+    expect(loadWrongQuestions(storage).problem).toBeNull();
+  });
+
+  it('旧版 T08 快照（params 无 mode/from/to 键）照常解析，不被改写', () => {
+    const storage = createMemoryStorage();
+    const at = new Date('2026-11-24T09:00:00.000Z');
+    const current = generateVariant('T08', 42, at);
+    const legacyStyle: VariantSnapshot = {
+      ...current,
+      params: { charge: '负', work: '负', energy: '增大', potential: '高于' },
+    };
+    saveWrongQuestions([{ ...VALID, templateId: 'T08', activeVariant: legacyStyle }], storage);
+    const restored = loadWrongQuestions(storage).records[0]?.activeVariant;
+    expect(restored).toEqual(legacyStyle);
+    expect(loadWrongQuestions(storage).problem).toBeNull();
+  });
 });

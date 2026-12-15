@@ -35,7 +35,7 @@ export function BankPage() {
 
           <AsideBlock title="变式范围">
             <p>
-              T01、T02、T08 会在任务真正开始时生成参数化或条件组合变式；其余九道题按原题复训与回测。
+              全部 {total} 道题模型都会在任务真正开始时生成参数化或条件组合变式，不再按原题作答。
             </p>
             <p className="mt-1.5">变式会重新计算题干、选项、答案与解析，不是随机改数字。</p>
           </AsideBlock>
@@ -124,8 +124,7 @@ export function BankPage() {
       ) : null}
 
       <p className="mt-4 text-[13px] leading-5 text-ink/45">
-        题库内容为演示数据，题目、答案与解析来自项目内文档；T01、T02、T08
-        会按种子生成变式，其余题模型按原题复训，延迟回测按 1、3、7 天调度。
+        题库内容为演示数据，题目、答案与解析来自项目内文档；全部题模型会按种子生成变式，延迟回测按 1、3、7 天调度。
       </p>
     </WorkbenchPage>
   );

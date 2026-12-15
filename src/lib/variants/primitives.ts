@@ -28,6 +28,22 @@ export function createRandomStream(seed: number): () => number {
   };
 }
 
+/**
+ * 题面签名：题干完整编码了全部已知条件，派生参数由题干唯一决定，
+ * 选项排布只改变 A—D 位置、不改变题目本体，因此签名只看题号与题干。
+ * 同一道题无论选项如何旋转，签名都相同，可用于历史去重。
+ */
+export function stemSignature(templateId: string, stem: string): string {
+  return `${templateId}|${stem}`;
+}
+
+/** 变式快照的稳定指纹，与 stemSignature 同一口径，可与原题题干签名直接比较。 */
+export function variantSignature(
+  snapshot: Pick<VariantSnapshot, 'templateId' | 'stem'>,
+): string {
+  return stemSignature(snapshot.templateId, snapshot.stem);
+}
+
 /** FNV-1a：把任务标识压成 32 位种子，供 createRandomStream 使用。 */
 export function hashSeed(input: string): number {
   let hash = 0x811c9dc5;
@@ -79,6 +95,43 @@ export function metresPerSecond(value: number): string {
 
 export function metresPerSecondSquared(value: number): string {
   return math(`${formatNumber(value)}\\,\\mathrm{m/s^2}`);
+}
+
+export function kilograms(value: number): string {
+  return math(`${formatNumber(value)}\\,\\mathrm{kg}`);
+}
+
+export function newtons(value: number): string {
+  return math(`${formatNumber(value)}\\,\\mathrm{N}`);
+}
+
+export function joules(value: number): string {
+  return math(`${formatNumber(value)}\\,\\mathrm{J}`);
+}
+
+export function volts(value: number): string {
+  return math(`${formatNumber(value)}\\,\\mathrm{V}`);
+}
+
+export function amperes(value: number): string {
+  return math(`${formatNumber(value)}\\,\\mathrm{A}`);
+}
+
+export function ohms(value: number): string {
+  return math(`${formatNumber(value)}\\,\\Omega`);
+}
+
+export function tesla(value: number): string {
+  return math(`${formatNumber(value)}\\,\\mathrm{T}`);
+}
+
+/** 判断数值在浮点噪声内是至多两位小数的有限小数，保证选项格式统一且无精度尾巴。 */
+export function isTwoDecimalValue(value: number): boolean {
+  if (!Number.isFinite(value)) {
+    return false;
+  }
+  const scaled = value * 100;
+  return Math.abs(scaled - Math.round(scaled)) < 1e-6;
 }
 
 /** 位移与路程成对出现的选项文本，与题库原题的写法保持一致。 */

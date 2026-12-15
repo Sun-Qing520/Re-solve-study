@@ -1,17 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { findQuestionById } from '../data/questions';
-import { createWrongQuestion, updateDiagnosis } from './reviewFlow';
-import type { QuestionTemplate } from '../types/question';
+import { createWrongQuestion, recordAttempt, recordReviewAttempt, updateDiagnosis } from './reviewFlow';
+import type { OptionId, QuestionTemplate } from '../types/question';
 import type { PracticeAttempt, WrongQuestion } from '../types/wrongQuestion';
 import { generateVariant } from './variants/index';
+import { variantSignature } from './variants/primitives';
 import { validateVariant } from './variants/validate';
 import {
   activeSnapshot,
   attemptQuestionView,
+  canStartNextVariant,
   displayQuestionView,
   ensureTaskVariant,
   hasTaskVariant,
   isTaskActive,
+  startNextVariant,
   taskQuestionView,
   taskSeed,
   variantModeLabel,
@@ -99,9 +102,10 @@ describe('ensureTaskVariant 任务快照', () => {
     expect(next.activeVariant).toEqual(first.activeVariant);
   });
 
-  it('未接入变式的题目不生成快照', () => {
-    const record = waitingRecord('T03');
-    const next = ensureTaskVariant(record, template('T03'), NOW);
+  it('不在变式清单的题目不生成快照', () => {
+    const fake: QuestionTemplate = { ...template('T01'), id: 'T99' };
+    const record: WrongQuestion = { ...waitingRecord('T01'), templateId: 'T99' };
+    const next = ensureTaskVariant(record, fake, NOW);
     expect(next).toBe(record);
     expect(hasTaskVariant(next)).toBe(false);
     expect('activeVariant' in next).toBe(false);
@@ -229,7 +233,7 @@ describe('attemptQuestionView 历史作答的题面', () => {
       answeredAt: NOW.toISOString(),
     };
     expect(attemptQuestionView(attempt, base)).toBe(base);
-    expect(attemptQuestionView(attempt, template('T03'))).toBe(template('T03'));
+    expect(attemptQuestionView(attempt, template('T09'))).toBe(template('T09'));
   });
 });
 
@@ -316,6 +320,220 @@ describe('isTaskActive 与 displayQuestionView', () => {
   });
 
   it('没有快照的记录仍按题库原题展示', () => {
-    expect(displayQuestionView(waitingRecord('T03'), template('T03'), NOW)).toBe(template('T03'));
+    expect(displayQuestionView(waitingRecord('T09'), template('T09'), NOW)).toBe(template('T09'));
+  });
+});
+
+describe('历史变式去重与答错换新变式', () => {
+  function correctOf(record: WrongQuestion): OptionId {
+    const snapshot = record.activeVariant;
+    if (!snapshot) {
+      throw new Error('本轮任务应当已锁定快照');
+    }
+    return snapshot.correctOptionId;
+  }
+
+  function wrongOf(record: WrongQuestion): 'A' | 'B' {
+    return correctOf(record) === 'A' ? 'B' : 'A';
+  }
+
+  function dueDate(record: WrongQuestion): Date {
+    if (!record.dueAt) {
+      throw new Error('待回测记录应当有排期');
+    }
+    return new Date(record.dueAt);
+  }
+
+  it.each(['T01', 'T02', 'T03', 'T04', 'T05', 'T06', 'T07', 'T08', 'T09', 'T10', 'T11', 'T12'] as const)(
+    '%s 连续多轮任务（含答错重做与换新变式）不会重复已做过的变式',
+    (templateId) => {
+      const base = template(templateId);
+      const seen = new Set<string>();
+      const lock = (record: WrongQuestion, at: Date): WrongQuestion => {
+        const next = ensureTaskVariant(record, base, at);
+        const snapshot = next.activeVariant;
+        if (!snapshot) {
+          throw new Error('进行中的任务应当锁定快照');
+        }
+        const signature = variantSignature(snapshot);
+        expect(seen.has(signature)).toBe(false);
+        expect(snapshot.stem).not.toBe(base.stem);
+        seen.add(signature);
+        return next;
+      };
+
+      let record = waitingRecord(templateId);
+      record = lock(record, NOW);
+      record = recordAttempt(record, correctOf(record), NOW);
+
+      // 第一次回测答错：退回待复训，随后显式换一道新变式。
+      const firstDue = dueDate(record);
+      record = lock(record, firstDue);
+      record = recordReviewAttempt(record, wrongOf(record), firstDue);
+      expect(record.status).toBe('needs_practice');
+
+      const rerollAt = new Date(firstDue.getTime() + 60_000);
+      const rerolled = startNextVariant(record, base, rerollAt);
+      const rerollSignature = variantSignature(rerolled.activeVariant ?? { templateId: '', stem: '' });
+      expect(seen.has(rerollSignature)).toBe(false);
+      seen.add(rerollSignature);
+      record = recordAttempt(rerolled, correctOf(rerolled), rerollAt);
+
+      // 之后三次回测全部答对，每一轮都必须是没做过的新变式。
+      for (let stage = 0; stage < 3; stage += 1) {
+        const due = dueDate(record);
+        expect(due.getTime()).toBeGreaterThan(NOW.getTime());
+        record = lock(record, due);
+        record = recordReviewAttempt(record, correctOf(record), due);
+      }
+      expect(record.status).toBe('mastered');
+      expect(seen.size).toBe(6);
+      expect(record.attempts).toHaveLength(6);
+    },
+  );
+
+  it('ensureTaskVariant 避开历史 attempt 中出现过的变式', () => {
+    const base = template('T08');
+    const history = Array.from({ length: 6 }, (_, index) => generateVariant('T08', index * 97 + 11, NOW));
+    const record: WrongQuestion = {
+      ...waitingRecord('T08'),
+      activeVariant: undefined,
+      attempts: history.map((snapshot, index) => ({
+        id: `at-${String(index)}`,
+        selectedOptionId: snapshot.correctOptionId,
+        isCorrect: true,
+        kind: 'practice' as const,
+        hintLevelUsed: 0 as const,
+        answeredAt: NOW.toISOString(),
+        variant: snapshot,
+      })),
+    };
+    const next = ensureTaskVariant(record, base, LATER);
+    const signature = variantSignature(next.activeVariant ?? { templateId: '', stem: '' });
+    for (const snapshot of history) {
+      expect(signature).not.toBe(variantSignature(snapshot));
+    }
+  });
+
+  it('canStartNextVariant 只在复训答错且上次使用变式时为真', () => {
+    const base = template('T01');
+    const pending = waitingRecord('T01');
+    expect(canStartNextVariant(pending)).toBe(false);
+
+    const tasked = ensureTaskVariant(pending, base, NOW);
+    expect(canStartNextVariant(tasked)).toBe(false);
+
+    const wrong = recordAttempt(tasked, wrongOf(tasked), NOW);
+    expect(canStartNextVariant(wrong)).toBe(true);
+
+    const passed = recordAttempt(tasked, correctOf(tasked), NOW);
+    expect(canStartNextVariant(passed)).toBe(false);
+
+    const legacyWrong: WrongQuestion = {
+      ...wrong,
+      attempts: wrong.attempts.map((attempt) => ({ ...attempt, variant: undefined })),
+    };
+    expect(canStartNextVariant(legacyWrong)).toBe(false);
+
+    const withoutActive: WrongQuestion = { ...wrong, activeVariant: undefined };
+    expect(canStartNextVariant(withoutActive)).toBe(false);
+
+    const plain = waitingRecord('T09');
+    const plainWrong = recordAttempt(plain, plain.originalWrongOptionId, NOW);
+    expect(canStartNextVariant(plainWrong)).toBe(false);
+  });
+
+  it('startNextVariant 换新题面、归零提示，历史 attempt 的快照绝不被覆盖', () => {
+    const base = template('T02');
+    const tasked = ensureTaskVariant(waitingRecord('T02'), base, NOW);
+    const firstSnapshot = tasked.activeVariant;
+    if (!firstSnapshot) {
+      throw new Error('应当已生成快照');
+    }
+    const wrong = recordAttempt(tasked, wrongOf(tasked), NOW);
+    const frozenAttempts = structuredClone(wrong.attempts);
+    expect(wrong.hintProgress).toBe(1);
+
+    const rerolled = startNextVariant(wrong, base, LATER);
+    expect(rerolled.status).toBe('needs_practice');
+    expect(rerolled.hintProgress).toBe(0);
+    expect(rerolled.updatedAt).toBe(LATER.toISOString());
+    expect(rerolled.activeVariant?.stem).not.toBe(firstSnapshot.stem);
+    expect(rerolled.attempts).toEqual(frozenAttempts);
+    expect(rerolled.attempts[0]?.variant).toEqual(firstSnapshot);
+    expect(validateVariant(rerolled.activeVariant ?? firstSnapshot)).toEqual([]);
+
+    // 在新变式上作答后，旧 attempt 的快照依旧原样。
+    const answered = recordAttempt(rerolled, correctOf(rerolled), LATER);
+    expect(answered.attempts[0]?.variant).toEqual(firstSnapshot);
+    expect(answered.attempts[1]?.variant).toEqual(rerolled.activeVariant);
+    expect(attemptQuestionView(answered.attempts[0] ?? frozenAttempts[0], base).stem).toBe(firstSnapshot.stem);
+  });
+
+  it('换新变式后未作答前不允许再换，新题再次答错后才重新允许', () => {
+    const base = template('T01');
+    const tasked = ensureTaskVariant(waitingRecord('T01'), base, NOW);
+    const wrong = recordAttempt(tasked, wrongOf(tasked), NOW);
+    expect(canStartNextVariant(wrong)).toBe(true);
+
+    const rerolled = startNextVariant(wrong, base, LATER);
+    expect(canStartNextVariant(rerolled)).toBe(false);
+    expect(() => startNextVariant(rerolled, base, LATER)).toThrow(/复训答错/);
+
+    const wrongAgain = recordAttempt(rerolled, wrongOf(rerolled), LATER);
+    expect(canStartNextVariant(wrongAgain)).toBe(true);
+    const second = startNextVariant(wrongAgain, base, new Date(LATER.getTime() + 60_000));
+    expect(second.activeVariant?.stem).not.toBe(rerolled.activeVariant?.stem);
+    expect(second.activeVariant?.stem).not.toBe(wrong.activeVariant?.stem);
+    expect(canStartNextVariant(second)).toBe(false);
+  });
+
+  it('换新变式后刷新不换题，重复换新确定性可复现且逐次避开历史', () => {
+    const base = template('T08');
+    let record = ensureTaskVariant(waitingRecord('T08'), base, NOW);
+    const seen = new Set<string>([variantSignature(record.activeVariant ?? { templateId: '', stem: '' })]);
+    record = recordAttempt(record, wrongOf(record), NOW);
+
+    for (let round = 0; round < 5; round += 1) {
+      const at = new Date(NOW.getTime() + (round + 1) * 60_000);
+      const rerolled = startNextVariant(record, base, at);
+      const signature = variantSignature(rerolled.activeVariant ?? { templateId: '', stem: '' });
+      expect(seen.has(signature)).toBe(false);
+      seen.add(signature);
+      expect(startNextVariant(record, base, at)).toEqual(rerolled);
+      expect(ensureTaskVariant(rerolled, base, LATER)).toBe(rerolled);
+      record = recordAttempt(rerolled, wrongOf(rerolled), at);
+    }
+  });
+
+  it('不允许换题的状态调用 startNextVariant 会抛出可读错误', () => {
+    const base = template('T01');
+    const pending = waitingRecord('T01');
+    expect(() => startNextVariant(pending, base, NOW)).toThrow(/复训答错/);
+    const tasked = ensureTaskVariant(pending, base, NOW);
+    const passed = recordAttempt(tasked, correctOf(tasked), NOW);
+    expect(() => startNextVariant(passed, base, NOW)).toThrow(/复训答错/);
+    expect(() => startNextVariant(tasked, template('T09'), NOW)).toThrow();
+  });
+
+  it('回测答错退回后也能换新变式，且新题面避开刚答错的回测题', () => {
+    const base = template('T02');
+    let record = ensureTaskVariant(waitingRecord('T02'), base, NOW);
+    record = recordAttempt(record, correctOf(record), NOW);
+    const due = dueDate(record);
+    record = ensureTaskVariant(record, base, due);
+    const reviewSnapshot = record.activeVariant;
+    if (!reviewSnapshot) {
+      throw new Error('到期回测应当已锁定快照');
+    }
+    record = recordReviewAttempt(record, wrongOf(record), due);
+    expect(record.status).toBe('needs_practice');
+    expect(record.activeVariant).toEqual(reviewSnapshot);
+    expect(canStartNextVariant(record)).toBe(true);
+
+    const rerolled = startNextVariant(record, base, new Date(due.getTime() + 60_000));
+    expect(rerolled.activeVariant?.stem).not.toBe(reviewSnapshot.stem);
+    expect(rerolled.recurrenceCount).toBe(1);
+    expect(rerolled.attempts[1]?.variant).toEqual(reviewSnapshot);
   });
 });

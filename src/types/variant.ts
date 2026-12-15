@@ -22,7 +22,7 @@ export interface VariantSnapshot {
   readonly generatedAt: string;
 }
 
-/** 第四阶段接入参数化变式的题目，其余题模型继续使用原题。 */
-export const VARIANT_TEMPLATE_IDS = ['T01', 'T02', 'T08'] as const;
+/** 全部 12 道题模型均已接入变式引擎。 */
+export const VARIANT_TEMPLATE_IDS = ['T01', 'T02', 'T03', 'T04', 'T05', 'T06', 'T07', 'T08', 'T09', 'T10', 'T11', 'T12'] as const;
 
 export type VariantTemplateId = (typeof VARIANT_TEMPLATE_IDS)[number];

@@ -124,4 +124,16 @@ describe('T02 汽车刹车变式生成', () => {
     expect(new Set(variants.map((snapshot) => snapshot.stem)).size).toBeGreaterThan(10);
     expect(new Set(variants.map((snapshot) => snapshot.correctOptionId)).size).toBeGreaterThan(1);
   });
+
+  it('扩展后的减速度参数池被覆盖，且所有数值都是 0.25 的整数倍（无浮点误差）', () => {
+    const decelerations = new Set(variants.map((snapshot) => params(snapshot).a));
+    expect(decelerations.size).toBeGreaterThanOrEqual(4);
+    expect(decelerations.has(2.5)).toBe(true);
+    expect(decelerations.has(5)).toBe(true);
+    for (const snapshot of variants) {
+      for (const value of Object.values(params(snapshot))) {
+        expect(Number.isInteger(value * 4)).toBe(true);
+      }
+    }
+  });
 });

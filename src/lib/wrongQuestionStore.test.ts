@@ -299,8 +299,12 @@ describe('wrongQuestionStore 变式任务快照', () => {
     expect(store.findById(record.id)?.activeVariant).toEqual(first);
   });
 
-  it('未接入变式的题目保持原题流程，不写入快照字段', () => {
-    const { storage, store, record } = diagnosed('T03');
+  it('待定位记录不提前生成快照，不写入快照字段', () => {
+    const storage = createMemoryStorage();
+    const store = createWrongQuestionStore(storage);
+    store.addRecord({ templateId: 'T09', originalWrongOptionId: 'A', note: '尚未自评' }, NOW);
+    const record = store.getSnapshot().records[0];
+    if (!record) throw new Error('示例记录应已写入');
     expect(store.ensureVariant(record.id, LATER)).toEqual({ ok: true, message: null });
     const stored = loadWrongQuestions(storage).records[0];
     expect(stored?.id).toBe(record.id);
@@ -399,5 +403,125 @@ describe('wrongQuestionStore 变式任务快照', () => {
   it('找不到记录时返回可读提示', () => {
     const { store } = diagnosed('T02');
     expect(store.ensureVariant('missing-id', LATER).ok).toBe(false);
+  });
+});
+
+describe('wrongQuestionStore 答错换新变式', () => {
+  function wrongPractice(templateId: string) {
+    const storage = createMemoryStorage();
+    const store = createWrongQuestionStore(storage);
+    store.addRecord({ templateId, originalWrongOptionId: 'A', note: '换新变式验收' }, NOW);
+    const added = store.getSnapshot().records[0];
+    if (!added) throw new Error('示例记录应已写入');
+    store.confirmDiagnosis(added.id, 'process_omission', NOW);
+    store.ensureVariant(added.id, LATER);
+    const snapshot = store.findById(added.id)?.activeVariant;
+    if (!snapshot) throw new Error('应当已生成快照');
+    const wrongOption = snapshot.correctOptionId === 'A' ? 'B' : 'A';
+    store.submitAttempt(added.id, wrongOption, LATER);
+    return { storage, store, id: added.id, snapshot };
+  }
+
+  it('答错后换新变式立即持久化，刷新仍是新题且历史快照不被覆盖', () => {
+    const { storage, store, id, snapshot } = wrongPractice('T02');
+    const later = new Date(LATER.getTime() + 60_000);
+    expect(store.nextVariant(id, later).ok).toBe(true);
+    const rerolled = store.findById(id);
+    expect(rerolled?.status).toBe('needs_practice');
+    expect(rerolled?.hintProgress).toBe(0);
+    expect(rerolled?.activeVariant?.stem).not.toBe(snapshot.stem);
+    expect(rerolled?.attempts[0]?.variant).toEqual(snapshot);
+
+    const reopened = createWrongQuestionStore(storage);
+    expect(reopened.findById(id)?.activeVariant).toEqual(rerolled?.activeVariant);
+    expect(reopened.ensureVariant(id, new Date(later.getTime() + 3_600_000)).ok).toBe(true);
+    expect(reopened.findById(id)?.activeVariant).toEqual(rerolled?.activeVariant);
+    expect(loadWrongQuestions(storage).problem).toBeNull();
+  });
+
+  it('连续换新逐次避开历史题面，新变式答对后正常进入待回测', () => {
+    const { store, id, snapshot } = wrongPractice('T08');
+    const seen = new Set([snapshot.stem]);
+    let at = LATER;
+    for (let round = 0; round < 4; round += 1) {
+      at = new Date(at.getTime() + 60_000);
+      expect(store.nextVariant(id, at).ok).toBe(true);
+      const current = store.findById(id)?.activeVariant;
+      if (!current) throw new Error('换新后应当有快照');
+      expect(seen.has(current.stem)).toBe(false);
+      seen.add(current.stem);
+      const wrongOption = current.correctOptionId === 'A' ? 'B' : 'A';
+      expect(store.submitAttempt(id, wrongOption, at).ok).toBe(true);
+    }
+    const final = store.findById(id)?.activeVariant;
+    if (!final) throw new Error('应当有快照');
+    expect(store.submitAttempt(id, final.correctOptionId, new Date(at.getTime() + 60_000)).ok).toBe(true);
+    expect(store.findById(id)?.status).toBe('waiting_review');
+    expect(store.findById(id)?.attempts).toHaveLength(6);
+  });
+
+  it('换到新题后未作答前拒绝连点，新题再次答错后才可再换', () => {
+    const { store, id } = wrongPractice('T01');
+    const at = new Date(LATER.getTime() + 60_000);
+    expect(store.nextVariant(id, at).ok).toBe(true);
+    const rerolled = store.findById(id)?.activeVariant;
+    if (!rerolled) throw new Error('换新后应当有快照');
+
+    const blocked = store.nextVariant(id, new Date(at.getTime() + 60_000));
+    expect(blocked.ok).toBe(false);
+    expect(blocked.message).toContain('复训答错');
+    expect(store.findById(id)?.activeVariant).toEqual(rerolled);
+
+    const wrongOption = rerolled.correctOptionId === 'A' ? 'B' : 'A';
+    const wrongAt = new Date(at.getTime() + 120_000);
+    expect(store.submitAttempt(id, wrongOption, wrongAt).ok).toBe(true);
+    expect(store.nextVariant(id, new Date(wrongAt.getTime() + 60_000)).ok).toBe(true);
+    const second = store.findById(id)?.activeVariant;
+    expect(second?.stem).not.toBe(rerolled.stem);
+  });
+
+  it('未答错、已通过或原题记录拒绝换新变式', () => {
+    const storage = createMemoryStorage();
+    const store = createWrongQuestionStore(storage);
+    store.addRecord({ templateId: 'T01', originalWrongOptionId: 'A' }, NOW);
+    const added = store.getSnapshot().records[0];
+    if (!added) throw new Error('示例记录应已写入');
+    expect(store.nextVariant(added.id, LATER).message).toContain('复训答错');
+
+    store.confirmDiagnosis(added.id, 'process_omission', NOW);
+    store.ensureVariant(added.id, LATER);
+    expect(store.nextVariant(added.id, LATER).message).toContain('复训答错');
+
+    const snapshot = store.findById(added.id)?.activeVariant;
+    if (!snapshot) throw new Error('应当已生成快照');
+    store.submitAttempt(added.id, snapshot.correctOptionId, LATER);
+    expect(store.nextVariant(added.id, LATER).message).toContain('复训答错');
+    expect(store.nextVariant('missing-id', LATER).message).toContain('找不到');
+  });
+
+  it('回测答错退回待复训后可换新变式，复发次数与历史保留', () => {
+    const { store, id, snapshot } = wrongPractice('T02');
+    const current = store.findById(id)?.activeVariant;
+    if (!current) throw new Error('应当已生成快照');
+    expect(store.submitAttempt(id, current.correctOptionId, LATER).ok).toBe(true);
+    const due = new Date(LATER.getTime() + 86_400_000);
+    store.ensureVariant(id, due);
+    const review = store.findById(id)?.activeVariant;
+    if (!review) throw new Error('到期后应生成回测快照');
+    const wrongOption = review.correctOptionId === 'A' ? 'B' : 'A';
+    expect(store.submitReview(id, wrongOption, due).ok).toBe(true);
+
+    const rerollAt = new Date(due.getTime() + 60_000);
+    expect(store.nextVariant(id, rerollAt).ok).toBe(true);
+    const rerolled = store.findById(id);
+    expect(rerolled?.status).toBe('needs_practice');
+    expect(rerolled?.recurrenceCount).toBe(1);
+    expect(rerolled?.activeVariant?.stem).not.toBe(review.stem);
+    expect(rerolled?.activeVariant?.stem).not.toBe(snapshot.stem);
+    expect(rerolled?.attempts.map((attempt) => attempt.variant?.stem)).toEqual([
+      snapshot.stem,
+      snapshot.stem,
+      review.stem,
+    ]);
   });
 });

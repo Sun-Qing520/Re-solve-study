@@ -154,7 +154,8 @@ function judgeAttempt(
 /**
  * 原题校正练习：答对转入待回测并安排 1 天后的第一次回测，答错留在待复训并解锁一级提示。
  * 提示进度在答对后归零，回测与下一轮复训都需要重新解锁。
- * 变式快照在答错后保留（重试仍是同一道题），答对后清空，下一轮任务另取新变式。
+ * 变式快照在答错后保留（默认重试仍是同一道题，显式换新变式走 variantFlow.startNextVariant），
+ * 答对后清空，下一轮任务另取新变式。
  */
 export function recordAttempt(
   record: WrongQuestion,
@@ -188,7 +189,7 @@ export function recordAttempt(
 /**
  * 延迟回测：按 1、3、7 天推进 reviewStage，第三次通过进入已掌握；
  * 任意阶段答错都退回待复训、重置阶段并累计复发次数，历史尝试全部保留。
- * 答错时保留当前快照，重新复训仍是同一道题；通过后清空，下一轮任务到期另取变式。
+ * 答错时保留当前快照，默认重新复训仍是同一道题（可显式换新变式）；通过后清空，下一轮任务到期另取变式。
  */
 export function recordReviewAttempt(
   record: WrongQuestion,

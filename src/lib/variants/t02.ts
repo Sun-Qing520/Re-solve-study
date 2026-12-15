@@ -7,6 +7,7 @@ import {
   assignOptions,
   buildHints,
   createRandomStream,
+  formatNumber,
   metres,
   metresPerSecond,
   metresPerSecondSquared,
@@ -24,8 +25,9 @@ import {
  * 正确位移 $x=\frac{v_0^2}{2a}$，典型误算 $\text{naive}=v_0T-\frac{1}{2}aT^2$。
  */
 
-const DECELERATIONS = [2, 4] as const;
-const STOP_TIMES = [3, 4, 5, 6] as const;
+/** 减速度取 0.5 的整数倍、停车时间取整数：所有位移与干扰项都是 0.25 的整数倍，精确无浮点误差。 */
+const DECELERATIONS = [2, 2.5, 4, 5, 6] as const;
+const STOP_TIMES = [3, 4, 5, 6, 7, 8] as const;
 
 const TEMPLATE_ID = 'T02';
 
@@ -61,10 +63,10 @@ function buildTexts(
       `停车时间 $t_0=\\frac{v_0}{a}$，刹车总位移 $x=\\frac{v_0^2}{2a}$。`,
     ),
     solutionSteps: [
-      `汽车实际停车时间 $t_0=\\frac{v_0}{a}=\\frac{${String(v0)}}{${String(a)}}=${String(t0)}\\,\\mathrm{s}$。`,
-      `因为 $${String(t0)}\\,\\mathrm{s}<${String(T)}\\,\\mathrm{s}$，第 ${secondRange(t0, T)} 汽车保持静止。`,
-      `刹车位移 $x=\\frac{v_0^2}{2a}=\\frac{${String(v0)}^2}{2\\times${String(a)}}=${String(x)}\\,\\mathrm{m}$。`,
-      `若直接把 $t=${String(T)}\\,\\mathrm{s}$ 代入 $x=v_0t-\\frac{1}{2}at^2$，会得到 ${metres(naive)}，它对应了停车后并不存在的反向运动。`,
+      `汽车实际停车时间 $t_0=\\frac{v_0}{a}=\\frac{${formatNumber(v0)}}{${formatNumber(a)}}=${formatNumber(t0)}\\,\\mathrm{s}$。`,
+      `因为 $${formatNumber(t0)}\\,\\mathrm{s}<${formatNumber(T)}\\,\\mathrm{s}$，第 ${secondRange(t0, T)} 汽车保持静止。`,
+      `刹车位移 $x=\\frac{v_0^2}{2a}=\\frac{${formatNumber(v0)}^2}{2\\times${formatNumber(a)}}=${formatNumber(x)}\\,\\mathrm{m}$。`,
+      `若直接把 $t=${formatNumber(T)}\\,\\mathrm{s}$ 代入 $x=v_0t-\\frac{1}{2}at^2$，会得到 ${metres(naive)}，它对应了停车后并不存在的反向运动。`,
       `停车后位移不会减小，正确结果是 ${metres(x)}，所以选 ${correctOptionId}。`,
     ],
   };

@@ -9,6 +9,8 @@ import {
   isVariantTemplateId,
   supportedTemplateIds,
 } from './index';
+import { variantSignature } from './primitives';
+import { T08_COMBOS } from './t08';
 import { validateVariant } from './validate';
 
 const AT = new Date('2026-11-26T10:00:00.000Z');
@@ -22,11 +24,13 @@ function template(id: string): QuestionTemplate {
 }
 
 describe('generateVariant 入口', () => {
-  it('只为 T01、T02、T08 生成变式', () => {
-    expect([...VARIANT_TEMPLATE_IDS]).toEqual(['T01', 'T02', 'T08']);
-    expect(supportedTemplateIds()).toEqual(['T01', 'T02', 'T08']);
-    expect(isVariantTemplateId('T01')).toBe(true);
-    expect(isVariantTemplateId('T03')).toBe(false);
+  it('全部 12 道题模型都接入变式引擎', () => {
+    expect([...VARIANT_TEMPLATE_IDS]).toEqual([
+      'T01', 'T02', 'T03', 'T04', 'T05', 'T06', 'T07', 'T08', 'T09', 'T10', 'T11', 'T12',
+    ]);
+    expect(supportedTemplateIds()).toEqual([...VARIANT_TEMPLATE_IDS]);
+    expect(isVariantTemplateId('T09')).toBe(true);
+    expect(isVariantTemplateId('T99')).toBe(false);
   });
 
   it('三个入口生成的快照都通过校验', () => {
@@ -41,8 +45,7 @@ describe('generateVariant 入口', () => {
     }
   });
 
-  it('未接入变式的题目与不存在的题目都会被拒绝', () => {
-    expect(() => generateVariant('T03', 1, AT)).toThrow(/尚未接入变式/);
+  it('不存在的题目会被拒绝', () => {
     expect(() => generateVariant('T99', 1, AT)).toThrow(/不在变式题清单/);
   });
 
@@ -171,5 +174,87 @@ describe('validateVariant 能抓出坏快照', () => {
     const issues = validateVariant(broken);
     expect(issues.join('')).toContain('T99');
     expect(issues.join('')).toContain('变式类型');
+  });
+});
+
+describe('generateVariant 历史签名去重', () => {
+  it('不传 options 时与原有 2/3 参调用完全一致', () => {
+    for (const templateId of VARIANT_TEMPLATE_IDS) {
+      for (const seed of [0, 5, 42]) {
+        expect(generateVariant(templateId, seed, AT, {})).toEqual(generateVariant(templateId, seed, AT));
+        expect(generateVariant(templateId, seed, AT, { excludeSignatures: new Set() })).toEqual(
+          generateVariant(templateId, seed, AT),
+        );
+      }
+    }
+  });
+
+  it('命中排除签名时按确定性偏移换题，且结果可复现', () => {
+    for (const templateId of VARIANT_TEMPLATE_IDS) {
+      const first = generateVariant(templateId, 42, AT);
+      const excluded = new Set([variantSignature(first)]);
+      const second = generateVariant(templateId, 42, AT, { excludeSignatures: excluded });
+      expect(variantSignature(second)).not.toBe(variantSignature(first));
+      expect(generateVariant(templateId, 42, AT, { excludeSignatures: excluded })).toEqual(second);
+      expect(validateVariant(second)).toEqual([]);
+    }
+  });
+
+  it('连续多轮生成不会重复命中已做过的变式', () => {
+    const rounds: Record<string, number> = {
+      T01: 20, T02: 20, T03: 20, T04: 20, T05: 20, T06: 8, T07: 15, T08: 10,
+      T09: 8, T10: 15, T11: 15, T12: 12,
+    };
+    for (const templateId of VARIANT_TEMPLATE_IDS) {
+      const seen = new Set<string>();
+      let recent: string | undefined;
+      for (let round = 0; round < (rounds[templateId] ?? 10); round += 1) {
+        const snapshot = generateVariant(templateId, 1000 + round * 7, AT, {
+          excludeSignatures: seen,
+          recentSignature: recent,
+        });
+        const signature = variantSignature(snapshot);
+        expect(seen.has(signature)).toBe(false);
+        seen.add(signature);
+        recent = signature;
+      }
+    }
+  });
+
+  it('T08 组合池被历史全部覆盖时不抛错，且优先避开最近一次作答', () => {
+    const pool = new Set<string>();
+    for (let seed = 0; seed < 600; seed += 1) {
+      pool.add(variantSignature(generateVariant('T08', seed * 31 + 7, AT)));
+    }
+    expect(pool.size).toBe(T08_COMBOS.length);
+
+    const recentSnapshot = generateVariant('T08', 42, AT);
+    const recent = variantSignature(recentSnapshot);
+    const fallback = generateVariant('T08', 42, AT, {
+      excludeSignatures: pool,
+      recentSignature: recent,
+    });
+    expect(validateVariant(fallback)).toEqual([]);
+    expect(variantSignature(fallback)).not.toBe(recent);
+    // 池子做完也绝不抛错：不给 recent 时照样返回可用快照。
+    expect(validateVariant(generateVariant('T08', 42, AT, { excludeSignatures: pool }))).toEqual([]);
+  });
+
+  it('去重路径同样不读取 Math.random、不改写原题', () => {
+    const original = Math.random;
+    Math.random = () => {
+      throw new Error('变式生成器不允许读取 Math.random');
+    };
+    const before = structuredClone(template('T08'));
+    try {
+      const first = generateVariant('T08', 9, AT);
+      const second = generateVariant('T08', 9, AT, {
+        excludeSignatures: new Set([variantSignature(first)]),
+      });
+      expect(second.templateId).toBe('T08');
+    } finally {
+      Math.random = original;
+    }
+    expect(structuredClone(template('T08'))).toEqual(before);
   });
 });

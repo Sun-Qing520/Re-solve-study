@@ -159,4 +159,16 @@ describe('T01 减速后反向变式生成', () => {
     expect(positions.size).toBeGreaterThan(1);
     expect(new Set(variants.map((snapshot) => snapshot.seed)).size).toBe(SEEDS.length);
   });
+
+  it('扩展后的减速度参数池被覆盖，且所有数值都是 0.25 的整数倍（无浮点误差）', () => {
+    const decelerations = new Set(variants.map((snapshot) => -numberParams(snapshot).a));
+    expect(decelerations.size).toBeGreaterThanOrEqual(5);
+    expect(decelerations.has(2.5)).toBe(true);
+    expect(decelerations.has(1)).toBe(true);
+    for (const snapshot of variants) {
+      for (const value of Object.values(numberParams(snapshot))) {
+        expect(Number.isInteger(value * 4)).toBe(true);
+      }
+    }
+  });
 });

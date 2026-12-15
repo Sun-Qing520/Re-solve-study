@@ -5,7 +5,7 @@ import type { VariantSnapshot } from '../types/variant';
 import { canStartReview } from './reviewSchedule';
 import { applyVariant, isVariantSnapshot } from './variants/apply';
 import { generateVariant, isVariantTemplateId } from './variants/index';
-import { hashSeed } from './variants/primitives';
+import { hashSeed, stemSignature, variantSignature } from './variants/primitives';
 
 /**
  * 变式与答题流程的衔接层：决定什么时候生成快照、题目该按哪份题面判分。
@@ -37,9 +37,21 @@ export function isTaskActive(record: WrongQuestion, now: Date = new Date()): boo
   return record.status === 'needs_practice' || canStartReview(record, now);
 }
 
+/** 历史已出现过的题面签名：原题题干 + 每次作答冻结的变式，供生成新变式时去重。 */
+function historySignatures(record: WrongQuestion, template: QuestionTemplate): Set<string> {
+  const signatures = new Set<string>([stemSignature(template.id, template.stem)]);
+  for (const attempt of record.attempts) {
+    if (attempt.variant) {
+      signatures.add(variantSignature(attempt.variant));
+    }
+  }
+  return signatures;
+}
+
 /**
  * 开始本轮练习或回测前调用：已有快照就原样返回，保证刷新、重试不换题。
  * 回测只有在到期后才生成快照，未到期时不会提前拿到下一轮题面。
+ * 新快照会避开这条记录历史做过的变式与原题题干；组合池做完时优先避开最近一次作答。
  * 未接入变式的题、待定位与已掌握的记录同样原样返回，因此不会干扰原题流程。
  */
 export function ensureTaskVariant(
@@ -62,7 +74,69 @@ export function ensureTaskVariant(
     taskTag: `${record.status}-${String(record.attempts.length)}`,
     at: now,
   });
-  return { ...record, activeVariant: generateVariant(template.id, seed, now) };
+  const lastVariant = record.attempts[record.attempts.length - 1]?.variant;
+  const snapshot = generateVariant(template.id, seed, now, {
+    excludeSignatures: historySignatures(record, template),
+    recentSignature: lastVariant ? variantSignature(lastVariant) : undefined,
+  });
+  return { ...record, activeVariant: snapshot };
+}
+
+/**
+ * 是否允许显式换一道同型新变式：复训答错（含回测答错退回）、上次作答用的是变式，
+ * 且当前快照就是上次答错的那道题。换到新题后未作答前按钮隐藏，防止无限连点刷题；
+ * 新题再次答错后按钮才重新出现。换题必须由用户主动点击触发。
+ */
+export function canStartNextVariant(record: WrongQuestion): boolean {
+  const lastAttempt = record.attempts[record.attempts.length - 1];
+  return (
+    record.status === 'needs_practice' &&
+    lastAttempt !== undefined &&
+    !lastAttempt.isCorrect &&
+    lastAttempt.variant !== undefined &&
+    record.activeVariant !== undefined &&
+    variantSignature(record.activeVariant) === variantSignature(lastAttempt.variant) &&
+    isVariantTemplateId(record.templateId)
+  );
+}
+
+/**
+ * 答错后主动换一道避开历史签名的新变式：历史 attempt 的快照原样保留，
+ * 提示进度归零（新题面需要重新按级解锁），状态保持待复训。
+ * 新快照立即持久化，刷新页面仍是这道新题，不破坏「刷新不换题」原则。
+ */
+export function startNextVariant(
+  record: WrongQuestion,
+  template: QuestionTemplate,
+  now: Date = new Date(),
+): WrongQuestion {
+  if (!canStartNextVariant(record)) {
+    throw new Error('只有复训答错且本轮使用变式时，才能换一道同型新变式重测。');
+  }
+  if (template.id !== record.templateId || !isVariantTemplateId(template.id)) {
+    throw new Error(`题目 ${record.templateId} 尚未接入变式引擎，无法换新变式。`);
+  }
+  const lastVariant = record.activeVariant;
+  const seed = taskSeed({
+    recordId: record.id,
+    templateId: template.id,
+    taskTag: `reroll-${String(record.attempts.length)}-${String(lastVariant?.seed ?? 0)}`,
+    at: now,
+  });
+  const excludeSignatures = historySignatures(record, template);
+  if (record.activeVariant) {
+    excludeSignatures.add(variantSignature(record.activeVariant));
+  }
+  const snapshot = generateVariant(template.id, seed, now, {
+    excludeSignatures,
+    recentSignature: lastVariant ? variantSignature(lastVariant) : undefined,
+  });
+  return {
+    ...record,
+    activeVariant: snapshot,
+    hintProgress: 0,
+    updatedAt: now.toISOString(),
+  };
 }
 
 /** 题目当前该用的快照：优先本轮任务，其次退回最近一次作答记录里冻结的快照。 */
