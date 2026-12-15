@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { WRONG_QUESTION_STATUS_LABELS } from '../data/labels';
 import { validateNewWrongQuestion } from '../lib/reviewFlow';
+import { screeningStore } from '../lib/screeningStore';
 import { wrongQuestionStore } from '../lib/wrongQuestionStore';
 import type { OptionId, QuestionTemplate } from '../types/question';
 import type { WrongQuestionStatus } from '../types/wrongQuestion';
@@ -62,6 +63,7 @@ export function RecordWrongDialog({ question, open, onClose }: RecordWrongDialog
       setError(result.message ?? '保存失败，请重试。');
       return;
     }
+    screeningStore.unmarkPassed(question.id);
     setDuplicateOf(null);
     setSavedId(result.record.id);
     setError(null);

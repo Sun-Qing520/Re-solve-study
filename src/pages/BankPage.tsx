@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { DemoBadge } from '../components/DemoBadge';
 import { MathText } from '../components/MathText';
 import { QuestionCard } from '../components/QuestionCard';
@@ -8,6 +9,7 @@ import { AsideBlock, PageHeading, WorkbenchPage } from '../components/Workbench'
 import { ERROR_TYPE_LABELS } from '../data/labels';
 import { ERROR_TYPES, QUESTION_BANK_NOTICE, type ErrorType, type PhysicsModule, type QuestionTemplate } from '../types/question';
 import { useQuestionBank } from '../hooks/useQuestionBank';
+import { useScreening } from '../hooks/useScreening';
 import { useWrongQuestions } from '../hooks/useWrongQuestions';
 import { filterQuestionBank, variantCoverage } from '../lib/questionFilter';
 import { isVariantTemplateId } from '../lib/variants/index';
@@ -18,10 +20,17 @@ type ErrorFilter = ErrorType | '全部';
 export function BankPage() {
   const { bank, total, moduleCounts } = useQuestionBank();
   const { records } = useWrongQuestions();
+  const { passedSet, passedCount } = useScreening();
+  const [searchParams] = useSearchParams();
+  const requestedOpen = searchParams.get('open');
+  const initialOpen =
+    requestedOpen && bank.some((item) => item.id === requestedOpen)
+      ? requestedOpen
+      : (bank[0]?.id ?? null);
   const [filter, setFilter] = useState<ModuleFilter>('全部');
   const [keyword, setKeyword] = useState('');
   const [errorFilter, setErrorFilter] = useState<ErrorFilter>('全部');
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(initialOpen);
   const [recordQuestion, setRecordQuestion] = useState<QuestionTemplate | null>(null);
   const [recordOpen, setRecordOpen] = useState(false);
   const [trialQuestion, setTrialQuestion] = useState<QuestionTemplate | null>(null);
@@ -84,9 +93,17 @@ export function BankPage() {
             <DemoBadge />
             <span>{moduleCounts.length} 个模块</span>
             <span>全部为单选题</span>
+            {passedCount > 0 ? <span>初筛已会 {passedCount}/{total} 题</span> : null}
           </>
         }
       />
+
+      {records.length === 0 ? (
+        <p className="mt-5 border-l-2 border-ink bg-mark/40 py-2 pl-3 pr-3 text-[14px] leading-6 text-ink">
+          已为你展开第一道题：想先热身请点<strong>「试练一道变式」</strong>（不记错题）；确实做错过就点
+          <strong>「我曾做错这道题」</strong>开始复训闭环。
+        </p>
+      ) : null}
 
       <div
         role="group"
@@ -165,6 +182,7 @@ export function BankPage() {
                 isOpen={openId === question.id}
                 onToggle={() => setOpenId(openId === question.id ? null : question.id)}
                 recordedCount={recordedCounts.get(question.id) ?? 0}
+                screenedPassed={passedSet.has(question.id)}
                 variantSupported={isVariantTemplateId(question.id)}
                 onRecordWrong={(target) => {
                   setRecordQuestion(target);

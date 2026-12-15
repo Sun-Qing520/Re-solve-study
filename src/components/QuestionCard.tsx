@@ -8,6 +8,7 @@ interface QuestionCardProps {
   readonly isOpen: boolean;
   readonly onToggle: () => void;
   readonly recordedCount: number;
+  readonly screenedPassed?: boolean;
   readonly variantSupported: boolean;
   readonly onRecordWrong: (question: QuestionTemplate) => void;
   readonly onTrialVariant?: (question: QuestionTemplate) => void;
@@ -18,6 +19,7 @@ export function QuestionCard({
   isOpen,
   onToggle,
   recordedCount,
+  screenedPassed = false,
   variantSupported,
   onRecordWrong,
   onTrialVariant,
@@ -44,6 +46,7 @@ export function QuestionCard({
             <span className="mt-0.5 block text-[13px] leading-5 text-ink/50">
               {question.module} · {question.knowledgePoint}
               {recordedCount > 0 ? ` · 已录 ${recordedCount} 次` : ''}
+              {recordedCount === 0 && screenedPassed ? ' · 初筛已会' : ''}
               {variantSupported ? '' : ' · 暂按原题'}
             </span>
           </span>
