@@ -42,6 +42,7 @@ interface SingleDraw {
   readonly maxCount: number;
   readonly minCount: number;
   readonly typicalMax: number;
+  readonly overcountMax: number;
   readonly distractorMax: number;
 }
 
@@ -127,11 +128,13 @@ export function generateT24Variant(seed: number, now: Date = new Date()): Varian
       ];
     } else {
       const n = pick(next, SINGLE_LEVELS);
-      draw = { mode, n, maxCount: n - 1, minCount: 1, typicalMax: combinations(n), distractorMax: n * (n - 1) };
+      // 逼真误算：把能级数当成最多频率种数（最多 n 种）；n=3 时 C(3,2)=3=n，改用 n+1 避免撞车。
+      const overcount = n === 3 ? n + 1 : n;
+      draw = { mode, n, maxCount: n - 1, minCount: 1, typicalMax: combinations(n), overcountMax: overcount, distractorMax: n * (n - 1) };
       candidates = [
         { text: singleOption(n - 1, 1), role: 'correct' as const },
         { text: singleOption(combinations(n), 1), role: 'typical' as const },
-        { text: singleOption(n - 1, combinations(n)), role: 'distractor' as const },
+        { text: singleOption(overcount, 1), role: 'distractor' as const },
         { text: singleOption(n * (n - 1), 1), role: 'distractor' as const },
       ];
     }

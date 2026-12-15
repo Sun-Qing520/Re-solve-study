@@ -9,6 +9,7 @@ interface ModalProps {
   readonly children: ReactNode;
   readonly footer?: ReactNode;
   readonly initialFocusRef?: RefObject<HTMLElement | null>;
+  readonly wide?: boolean;
 }
 
 /**
@@ -23,6 +24,7 @@ export function Modal({
   children,
   footer,
   initialFocusRef,
+  wide = false,
 }: ModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -56,7 +58,9 @@ export function Modal({
           onClose();
         }
       }}
-      className="m-auto max-h-[85vh] w-[min(92vw,32rem)] overflow-y-auto border border-ink/20 bg-paper p-0 text-ink shadow-[0_24px_60px_rgb(0_0_0_/_0.18)]"
+      className={`m-auto max-h-[85vh] ${
+        wide ? 'w-[min(92vw,40rem)]' : 'w-[min(92vw,32rem)]'
+      } overflow-y-auto border border-ink/20 bg-paper p-0 text-ink shadow-[0_24px_60px_rgb(0_0_0_/_0.18)]`}
     >
       <div className="flex items-start justify-between gap-3 border-b border-ink/15 px-5 py-4">
         <div className="min-w-0">

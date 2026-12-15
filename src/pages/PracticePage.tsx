@@ -14,6 +14,7 @@ import { attemptQuestionView, canStartNextVariant, displayQuestionView, isTaskAc
 import { useWrongQuestions } from '../hooks/useWrongQuestions';
 import type { OptionId } from '../types/question';
 import { MathText } from '../components/MathText';
+import { MasteredSelfTest } from '../components/MasteredSelfTest';
 import { AsideBlock, Notice, WorkbenchPage } from '../components/Workbench';
 
 const ATTEMPT_KIND_LABELS: Record<AttemptKind, string> = {
@@ -452,6 +453,22 @@ export function PracticePage() {
             </div>
           ) : null}
         </section>
+      ) : null}
+
+      {mastered ? (
+        <MasteredSelfTest
+          record={record}
+          question={question}
+          onReopen={(variant) => {
+            const result = store.reopenMastered(record.id, variant);
+            if (!result.ok) {
+              return result.message ?? '重新加入待复训失败，请重试。';
+            }
+            setSelected('');
+            setFeedback(null);
+            return null;
+          }}
+        />
       ) : null}
 
       {record.status === 'needs_practice' && record.attempts.length > 0 ? (

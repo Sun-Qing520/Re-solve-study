@@ -1,4 +1,5 @@
 import { VARIANT_KIND_LABELS } from '../data/labels';
+import { findQuestionById } from '../data/questions';
 import type { QuestionTemplate } from '../types/question';
 import type { AttemptKind, PracticeAttempt, WrongQuestion } from '../types/wrongQuestion';
 import type { VariantSnapshot } from '../types/variant';
@@ -137,6 +138,26 @@ export function startNextVariant(
     hintProgress: 0,
     updatedAt: now.toISOString(),
   };
+}
+
+/**
+ * 「试练一道变式」弹窗的取题纯函数：避开原题题干与本次弹窗已练过的签名。
+ * 不读写任何错题记录，种子由题号、已练数量与时间派生，相同输入必然相同输出。
+ * 已练签名集合由调用方在弹窗会话内累积，「换一道」时把当前签名加入后再调用。
+ */
+export function trialVariant(
+  templateId: string,
+  practicedSignatures: ReadonlySet<string>,
+  now: Date = new Date(),
+  recentSignature?: string,
+): VariantSnapshot {
+  const excludeSignatures = new Set<string>(practicedSignatures);
+  const template = findQuestionById(templateId);
+  if (template) {
+    excludeSignatures.add(stemSignature(templateId, template.stem));
+  }
+  const seed = hashSeed(`${templateId}|trial|${String(practicedSignatures.size)}|${String(now.getTime())}`);
+  return generateVariant(templateId, seed, now, { excludeSignatures, recentSignature });
 }
 
 /** 题目当前该用的快照：优先本轮任务，其次退回最近一次作答记录里冻结的快照。 */

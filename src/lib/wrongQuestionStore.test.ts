@@ -3,6 +3,7 @@ import type { WrongQuestion } from '../types/wrongQuestion';
 import { bucketByDue } from './reviewSchedule';
 import { loadWrongQuestions } from './storage';
 import { createMemoryStorage } from './storage';
+import { generateVariant } from './variants/index';
 import { createWrongQuestionStore } from './wrongQuestionStore';
 
 const NOW = new Date('2026-11-24T09:00:00.000Z');
@@ -523,5 +524,54 @@ describe('wrongQuestionStore 答错换新变式', () => {
       snapshot.stem,
       review.stem,
     ]);
+  });
+});
+
+describe('wrongQuestionStore 已掌握记录重新加入待复训', () => {
+  it('已掌握记录经确认重新加入待复训后持久化锁定新变式，且保留全部历史尝试', () => {
+    const storage = createMemoryStorage();
+    const store = createWrongQuestionStore(storage);
+    store.addRecord({ templateId: 'T01', originalWrongOptionId: 'A', note: '巩固自测' }, NOW);
+    const id = store.getSnapshot().records[0]?.id;
+    if (!id) throw new Error('示例记录应已写入');
+
+    store.confirmDiagnosis(id, 'process_omission', NOW);
+    store.ensureVariant(id, LATER);
+    const practiceSnap = store.findById(id)?.activeVariant;
+    if (!practiceSnap) throw new Error('应当已生成变式');
+    expect(store.submitAttempt(id, practiceSnap.correctOptionId, LATER).ok).toBe(true);
+
+    let cursor = LATER;
+    for (const days of [1, 3, 7]) {
+      cursor = new Date(cursor.getTime() + days * 86_400_000);
+      store.ensureVariant(id, cursor);
+      const snap = store.findById(id)?.activeVariant;
+      if (!snap) throw new Error('到期后应生成回测快照');
+      expect(store.submitReview(id, snap.correctOptionId, cursor).ok).toBe(true);
+    }
+    expect(store.findById(id)?.status).toBe('mastered');
+    const historyLength = store.findById(id)?.attempts.length ?? 0;
+
+    const reopenAt = new Date(cursor.getTime() + 86_400_000);
+    const selfTestSnap = generateVariant('T01', 999, reopenAt);
+    expect(store.reopenMastered(id, selfTestSnap, reopenAt).ok).toBe(true);
+
+    const reopened = store.findById(id);
+    expect(reopened?.status).toBe('needs_practice');
+    expect(reopened?.reviewStage).toBe(0);
+    expect(reopened?.dueAt).toBeNull();
+    expect(reopened?.activeVariant).toEqual(selfTestSnap);
+    expect(reopened?.attempts).toHaveLength(historyLength);
+
+    const reloaded = createWrongQuestionStore(storage);
+    expect(reloaded.findById(id)?.activeVariant).toEqual(selfTestSnap);
+    expect(loadWrongQuestions(storage).problem).toBeNull();
+  });
+
+  it('非已掌握记录或不存在的记录调用 reopenMastered 返回错误', () => {
+    const { store, record } = seeded();
+    const snap = generateVariant('T02', 42, LATER);
+    expect(store.reopenMastered(record.id, snap, LATER).ok).toBe(false);
+    expect(store.reopenMastered('missing-id', snap, LATER).ok).toBe(false);
   });
 });

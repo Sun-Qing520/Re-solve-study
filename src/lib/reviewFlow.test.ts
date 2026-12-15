@@ -12,6 +12,7 @@ import {
   practicePassedNotice,
   recordAttempt,
   recordReviewAttempt,
+  reopenMasteredRecord,
   unlockNextHintLevel,
   updateDiagnosis,
   validateNewWrongQuestion,
@@ -518,5 +519,44 @@ describe('变式快照参与判分', () => {
     const passed = recordAttempt(record, T01.correctOptionId, PASS, idFactory);
     expect(passed.attempts[0]?.isCorrect).toBe(true);
     expect(passed.attempts[0]?.variant).toBeUndefined();
+  });
+});
+
+describe('已掌握记录自测答错后重新加入待复训（reopenMasteredRecord）', () => {
+  const T01 = question('T01');
+
+  function masteredRecord(): WrongQuestion {
+    const practiced = recordAttempt(readyForPractice(T01), T01.correctOptionId, PASS, idFactory, T01);
+    const first = recordReviewAttempt(practiced, T01.correctOptionId, dayAfter(PASS, 1), idFactory, T01);
+    const second = recordReviewAttempt(first, T01.correctOptionId, dayAfter(PASS, 4), idFactory, T01);
+    return recordReviewAttempt(second, T01.correctOptionId, dayAfter(PASS, 11), idFactory, T01);
+  }
+
+  it('从已掌握转回待复训，锁定新变式快照并保留全部历史尝试与复发次数', () => {
+    const mastered = masteredRecord();
+    expect(mastered.status).toBe('mastered');
+    const variant = generateVariant('T01', 88, dayAfter(PASS, 15));
+    const reopenedAt = dayAfter(PASS, 15);
+    const reopened = reopenMasteredRecord(mastered, variant, reopenedAt);
+
+    expect(reopened.status).toBe('needs_practice');
+    expect(reopened.reviewStage).toBe(0);
+    expect(reopened.dueAt).toBeNull();
+    expect(reopened.hintProgress).toBe(0);
+    expect(reopened.activeVariant).toEqual(variant);
+    expect(reopened.attempts).toEqual(mastered.attempts);
+    expect(reopened.recurrenceCount).toBe(mastered.recurrenceCount);
+    expect(reopened.updatedAt).toBe(reopenedAt.toISOString());
+  });
+
+  it('非已掌握记录不允许调用 reopenMasteredRecord', () => {
+    const variant = generateVariant('T01', 88, PASS);
+    expect(() => reopenMasteredRecord(readyForPractice(T01), variant, PASS)).toThrow('已掌握');
+  });
+
+  it('变式快照题模型不匹配时拒绝重新加入待复训', () => {
+    const mastered = masteredRecord();
+    const otherVariant = generateVariant('T02', 88, dayAfter(PASS, 15));
+    expect(() => reopenMasteredRecord(mastered, otherVariant, dayAfter(PASS, 15))).toThrow('不一致');
   });
 });

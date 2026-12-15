@@ -17,6 +17,7 @@ interface T24Params {
   readonly maxCount?: number;
   readonly minCount?: number;
   readonly typicalMax?: number;
+  readonly overcountMax?: number;
   readonly distractorMax?: number;
 }
 
@@ -97,13 +98,23 @@ describe('T24 氢原子跃迁变式生成', () => {
     const singles = variants.filter((snapshot) => params(snapshot).mode === 'single');
     expect(singles.length).toBeGreaterThan(0);
     for (const snapshot of singles) {
-      const { n, maxCount, minCount, typicalMax } = params(snapshot);
+      const { n, maxCount, minCount, typicalMax, overcountMax, distractorMax } = params(snapshot);
       expect([3, 4, 5, 6, 7, 8]).toContain(n);
       expect(maxCount).toBe(n - 1);
       expect(minCount).toBe(1);
       expect(typicalMax).toBe(combinations(n));
+      expect(overcountMax).toBe(n === 3 ? n + 1 : n);
+      expect(distractorMax).toBe(n * (n - 1));
       expect(parseSingle(optionText(snapshot, snapshot.correctOptionId))).toEqual({ max: n - 1, min: 1 });
       expect(parseSingle(optionText(snapshot, snapshot.typicalWrongOptionId))).toEqual({ max: combinations(n), min: 1 });
+      // 四个选项最少都是 1 种，最多种数互不重复，且不再出现「最少大于最多」。
+      const parsed = snapshot.options.map((option) => parseSingle(option.text));
+      for (const item of parsed) {
+        expect(item.min).toBe(1);
+        expect(item.max).toBeGreaterThanOrEqual(item.min);
+      }
+      expect(new Set(parsed.map((item) => item.max)).size).toBe(4);
+      expect(parsed.map((item) => item.max)).toEqual(expect.arrayContaining([n - 1, combinations(n), overcountMax, n * (n - 1)]));
     }
   });
 

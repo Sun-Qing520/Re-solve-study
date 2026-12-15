@@ -1,12 +1,14 @@
 import { createDemoRecords } from '../data/demoRecords';
 import { findQuestionById } from '../data/questions';
 import type { ErrorType, OptionId } from '../types/question';
+import type { VariantSnapshot } from '../types/variant';
 import type { NewWrongQuestionInput, WrongQuestion } from '../types/wrongQuestion';
 import {
   canUnlockNextHint,
   createWrongQuestion,
   recordAttempt,
   recordReviewAttempt,
+  reopenMasteredRecord,
   unlockNextHintLevel,
   updateDiagnosis,
   validateNewWrongQuestion,
@@ -45,6 +47,8 @@ export interface WrongQuestionStore {
   ensureVariant(id: string, now?: Date): MutationResult;
   /** 复训答错后主动换一道避开历史签名的同型新变式，立即持久化。 */
   nextVariant(id: string, now?: Date): MutationResult;
+  /** 已掌握错题自测答错后，经确认重新加入待复训并锁定该变式快照。 */
+  reopenMastered(id: string, variant: VariantSnapshot, now?: Date): MutationResult;
   unlockHint(id: string, now?: Date): MutationResult;
   loadDemoRecords(now?: Date): MutationResult;
   clearAll(): MutationResult;
@@ -186,6 +190,10 @@ export function createWrongQuestionStore(storage?: WebStorageLike | null): Wrong
         return { ok: false, message: `题目 ${record.templateId} 已不在题库中，请重新选择错题。` };
       }
       return replaceRecord(id, (item) => startNextVariant(item, template, now));
+    },
+
+    reopenMastered(id, variant, now = new Date()) {
+      return replaceRecord(id, (record) => reopenMasteredRecord(record, variant, now));
     },
 
     unlockHint(id, now = new Date()) {

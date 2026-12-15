@@ -10,6 +10,7 @@ interface QuestionCardProps {
   readonly recordedCount: number;
   readonly variantSupported: boolean;
   readonly onRecordWrong: (question: QuestionTemplate) => void;
+  readonly onTrialVariant?: (question: QuestionTemplate) => void;
 }
 
 export function QuestionCard({
@@ -19,6 +20,7 @@ export function QuestionCard({
   recordedCount,
   variantSupported,
   onRecordWrong,
+  onTrialVariant,
 }: QuestionCardProps) {
   const panelId = useId();
   const correctOptionText =
@@ -93,15 +95,26 @@ export function QuestionCard({
                 </ul>
               </div>
               <div className="border-t border-ink/10 pt-4">
-                <button
-                  type="button"
-                  onClick={() => onRecordWrong(question)}
-                  className="inline-flex min-h-[44px] items-center justify-center border border-ink bg-ink px-4 text-[15px] font-medium text-paper hover:bg-ink/80 active:bg-ink/70"
-                >
-                  我曾做错这道题
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onRecordWrong(question)}
+                    className="inline-flex min-h-[44px] items-center justify-center border border-ink bg-ink px-4 text-[15px] font-medium text-paper hover:bg-ink/80 active:bg-ink/70"
+                  >
+                    我曾做错这道题
+                  </button>
+                  {variantSupported && onTrialVariant ? (
+                    <button
+                      type="button"
+                      onClick={() => onTrialVariant(question)}
+                      className="inline-flex min-h-[44px] items-center justify-center border border-ink/30 bg-paper px-4 text-[15px] font-medium text-ink hover:border-ink hover:bg-mist"
+                    >
+                      试练一道变式
+                    </button>
+                  ) : null}
+                </div>
                 <p className="mt-2 text-[13px] leading-6 text-ink/50">
-                  记录后进入「待定位」，完成错因自评后才能复训。
+                  记录后进入「待定位」，完成错因自评后才能复训；试练不计入错题记录。
                 </p>
               </div>
             </div>

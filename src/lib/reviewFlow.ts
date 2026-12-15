@@ -11,6 +11,7 @@ import type {
 } from '../types/wrongQuestion';
 import { isReviewDue, reviewDueAt, REVIEW_INTERVAL_DAYS } from './reviewSchedule';
 import { applyVariant } from './variants/apply';
+import type { VariantSnapshot } from '../types/variant';
 
 /** 本轮实际使用的题面：有变式快照就按快照，没有就按题库原题。 */
 function taskView(record: WrongQuestion, template: QuestionTemplate): QuestionTemplate {
@@ -264,4 +265,32 @@ export function unlockNextHintLevel(record: WrongQuestion, now: Date = new Date(
 
 export function practicePassedNotice(record: WrongQuestion): string | null {
   return record.status === 'waiting_review' ? PRACTICE_PASS_NOTICE : null;
+}
+
+/**
+ * 已掌握错题的自测答错后，经用户明确确认重新加入待复训：
+ * 状态转回 needs_practice、reviewStage 归零、dueAt 清空、提示进度归零，
+ * 锁定这道答错的变式快照作为下一轮复训题面，历史尝试完整保留、复发次数不变。
+ * 仅允许从 mastered 状态调用，且快照必须属于同一题模型。
+ */
+export function reopenMasteredRecord(
+  record: WrongQuestion,
+  variant: VariantSnapshot,
+  now: Date = new Date(),
+): WrongQuestion {
+  if (record.status !== 'mastered') {
+    throw new Error('只有「已掌握」的错题才能重新加入待复训。');
+  }
+  if (variant.templateId !== record.templateId) {
+    throw new Error('变式快照与错题题模型不一致，无法重新加入待复训。');
+  }
+  return {
+    ...record,
+    status: 'needs_practice',
+    reviewStage: 0,
+    dueAt: null,
+    hintProgress: 0,
+    activeVariant: variant,
+    updatedAt: now.toISOString(),
+  };
 }

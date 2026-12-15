@@ -17,6 +17,7 @@ import {
   startNextVariant,
   taskQuestionView,
   taskSeed,
+  trialVariant,
   variantModeLabel,
 } from './variantFlow';
 
@@ -121,18 +122,18 @@ describe('ensureTaskVariant 任务快照', () => {
   });
 
   it('任务通过后要等下一轮回测到期才换新变式', () => {
-    const first = ensureTaskVariant(waitingRecord('T01'), template('T01'), NOW);
-    const dueAt = new Date(NOW.getTime() + 86_400_000);
-    const cleared: WrongQuestion = {
-      ...first,
-      activeVariant: undefined,
-      status: 'waiting_review',
-      dueAt: dueAt.toISOString(),
-    };
-    expect(ensureTaskVariant(cleared, template('T01'), LATER)).toBe(cleared);
-    const second = ensureTaskVariant(cleared, template('T01'), dueAt);
+    const base = template('T01');
+    const first = ensureTaskVariant(waitingRecord('T01'), base, NOW);
+    const firstVariant = first.activeVariant;
+    if (!firstVariant) {
+      throw new Error('待复训任务应当已锁定快照');
+    }
+    const passed = recordAttempt(first, firstVariant.correctOptionId, NOW);
+    const dueAt = new Date(passed.dueAt ?? '');
+    expect(ensureTaskVariant(passed, base, LATER)).toBe(passed);
+    const second = ensureTaskVariant(passed, base, dueAt);
     expect(second.activeVariant).toBeDefined();
-    expect(second.activeVariant?.stem).not.toBe(first.activeVariant?.stem);
+    expect(second.activeVariant?.stem).not.toBe(firstVariant.stem);
   });
 });
 
@@ -535,5 +536,44 @@ describe('历史变式去重与答错换新变式', () => {
     expect(rerolled.activeVariant?.stem).not.toBe(reviewSnapshot.stem);
     expect(rerolled.recurrenceCount).toBe(1);
     expect(rerolled.attempts[1]?.variant).toEqual(reviewSnapshot);
+  });
+});
+
+describe('题模型库试练与已掌握自测取题（trialVariant）', () => {
+  it('避开原题题干与本次会话已练签名，且相同输入完全可复现', () => {
+    const base = template('T08');
+    const seen = new Set<string>();
+    const stems = new Set<string>();
+    let recent: string | undefined;
+
+    for (let round = 0; round < 6; round += 1) {
+      const at = new Date(NOW.getTime() + round * 1_000);
+      const snapshot = trialVariant('T08', seen, at, recent);
+      expect(trialVariant('T08', seen, at, recent)).toEqual(snapshot);
+      expect(validateVariant(snapshot)).toEqual([]);
+      expect(snapshot.stem).not.toBe(base.stem);
+      const sig = variantSignature(snapshot);
+      expect(seen.has(sig)).toBe(false);
+      seen.add(sig);
+      stems.add(snapshot.stem);
+      recent = sig;
+    }
+    expect(stems.size).toBe(6);
+  });
+
+  it('小组合池全部练完后继续换题不抛错，且优先避开最近一道', () => {
+    const seen = new Set<string>();
+    let recent: string | undefined;
+    for (let round = 0; round < 10; round += 1) {
+      const at = new Date(NOW.getTime() + round * 1_000);
+      const snapshot = trialVariant('T20', seen, at, recent);
+      const sig = variantSignature(snapshot);
+      if (recent !== undefined) {
+        expect(sig).not.toBe(recent);
+      }
+      seen.add(sig);
+      recent = sig;
+    }
+    expect(seen.size).toBe(6);
   });
 });

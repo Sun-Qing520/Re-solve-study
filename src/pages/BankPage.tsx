@@ -3,6 +3,7 @@ import { DemoBadge } from '../components/DemoBadge';
 import { MathText } from '../components/MathText';
 import { QuestionCard } from '../components/QuestionCard';
 import { RecordWrongDialog } from '../components/RecordWrongDialog';
+import { TrialVariantDialog } from '../components/TrialVariantDialog';
 import { AsideBlock, PageHeading, WorkbenchPage } from '../components/Workbench';
 import { ERROR_TYPE_LABELS } from '../data/labels';
 import { ERROR_TYPES, QUESTION_BANK_NOTICE, type ErrorType, type PhysicsModule, type QuestionTemplate } from '../types/question';
@@ -23,6 +24,8 @@ export function BankPage() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [recordQuestion, setRecordQuestion] = useState<QuestionTemplate | null>(null);
   const [recordOpen, setRecordOpen] = useState(false);
+  const [trialQuestion, setTrialQuestion] = useState<QuestionTemplate | null>(null);
+  const [trialOpen, setTrialOpen] = useState(false);
 
   const filters: readonly ModuleFilter[] = ['全部', ...moduleCounts.map((entry) => entry.module)];
   const visible = useMemo(
@@ -75,7 +78,7 @@ export function BankPage() {
       <PageHeading
         kicker={`题模型库 · ${total} 道种子题`}
         title="题模型库"
-        lead={`共 ${total} 道高考物理单选模型题，已全部接入变式引擎。展开任意题目查看题干、选项与解析，并从详情记录「我曾做错这道题」。`}
+        lead={`共 ${total} 道高考物理单选模型题，已全部接入变式引擎。展开任意题目查看题干、选项与解析，可记录「我曾做错这道题」或「试练一道变式」。`}
         meta={
           <>
             <DemoBadge />
@@ -167,6 +170,10 @@ export function BankPage() {
                   setRecordQuestion(target);
                   setRecordOpen(true);
                 }}
+                onTrialVariant={(target) => {
+                  setTrialQuestion(target);
+                  setTrialOpen(true);
+                }}
               />
             </li>
           ))}
@@ -178,6 +185,19 @@ export function BankPage() {
           question={recordQuestion}
           open={recordOpen}
           onClose={() => setRecordOpen(false)}
+        />
+      ) : null}
+
+      {trialQuestion ? (
+        <TrialVariantDialog
+          question={trialQuestion}
+          open={trialOpen}
+          onClose={() => setTrialOpen(false)}
+          onRecordWrong={(target) => {
+            setTrialOpen(false);
+            setRecordQuestion(target);
+            setRecordOpen(true);
+          }}
         />
       ) : null}
 
