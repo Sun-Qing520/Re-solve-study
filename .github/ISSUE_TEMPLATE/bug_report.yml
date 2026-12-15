@@ -1,0 +1,38 @@
+name: Bug 反馈 / 物理题目勘误
+description: 反馈界面异常、交互缺陷，或物理题干/变式计算/解析勘误
+title: '[Bug]: '
+labels: ['bug']
+body:
+  - type: dropdown
+    id: category
+    attributes:
+      label: 问题类型
+      options:
+        - 界面 / 交互异常
+        - 物理题干 / 变式计算 / 解析勘误
+        - 本地存储 / 回测调度异常
+        - 其他
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述
+      description: 清晰描述你遇到的问题；若是物理题勘误，请注明题号（如 T08）及变式种子号（如有）。
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 打开页面 ...
+        2. 点击 ...
+        3. 看到的结果与预期不符 ...
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: 浏览器与设备环境
+      placeholder: 例如：Chrome 130 / Windows 11 / 移动端 375px

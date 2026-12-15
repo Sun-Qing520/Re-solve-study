@@ -1,0 +1,24 @@
+name: 功能建议 / 新题模型提案
+description: 提出新功能建议、体验改进，或推荐新增高考物理/其他学科高频题模型
+title: '[Feature]: '
+labels: ['enhancement']
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 想解决什么问题
+      description: 描述你在使用过程中遇到的痛点，或希望覆盖的高频考点/题型。
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望方案
+      description: 描述你希望看到的交互方式、功能形态或题模型思路。
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: 补充信息（可选）
+      description: 相关截图、参考案例或物理原题说明。
