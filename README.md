@@ -1,6 +1,6 @@
 # 再解（Re-solve）
 
-面向高考备考生的错题复训闭环 Web 应用（首期上线高考物理，后续扩展全科）。产品目标与约束见 [docs/product-spec.md](docs/product-spec.md)。
+面向高考备考生的错题复训闭环 Web 应用（首期上线高考物理，后续扩展全科）。产品目标与约束见 [docs/product-spec.md](docs/product-spec.md)，版本演进见 [CHANGELOG.md](CHANGELOG.md)。
 
 在线访问（GitHub Pages）：https://sun-qing520.github.io/Re-solve-study/
 
