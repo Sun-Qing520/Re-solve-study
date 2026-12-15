@@ -4,6 +4,7 @@ import { AsideBlock, Marker, PageHeading, WorkbenchPage } from '../components/Wo
 import { isDemoRecord } from '../data/demoRecords';
 import { WRONG_QUESTION_STATUS_DESCRIPTIONS, WRONG_QUESTION_STATUS_LABELS } from '../data/labels';
 import { findQuestionById } from '../data/questions';
+import { useNow } from '../hooks/useNow';
 import { useQuestionBank } from '../hooks/useQuestionBank';
 import { useWrongQuestions } from '../hooks/useWrongQuestions';
 import { recentAttemptEntries, reviewPassRate, snapshotRecords } from '../lib/reviewStats';
@@ -31,7 +32,8 @@ function formatTime(iso: string): string {
 export function RecordsPage() {
   const { total, moduleCounts } = useQuestionBank();
   const { records, problem } = useWrongQuestions();
-  const snapshot = snapshotRecords(records, new Date());
+  const now = useNow();
+  const snapshot = snapshotRecords(records, now);
   const { counts, attempts } = snapshot;
 
   const passRate = reviewPassRate(records);
@@ -239,12 +241,31 @@ export function RecordsPage() {
             })}
           </ul>
         )}
-        <Link
-          to="/wrong"
-          className="mt-4 inline-flex min-h-[44px] items-center justify-center border border-ink/30 px-4 text-[15px] font-medium text-ink hover:border-ink hover:bg-mist"
-        >
-          去错题本处理
-        </Link>
+        <div className="mt-4 flex flex-wrap gap-2">
+          {records.length === 0 ? (
+            <>
+              <Link
+                to="/bank"
+                className="inline-flex min-h-[44px] items-center justify-center border border-ink bg-ink px-4 text-[15px] font-medium text-paper hover:bg-ink/80"
+              >
+                去题模型库选第一道题 →
+              </Link>
+              <Link
+                to="/"
+                className="inline-flex min-h-[44px] items-center justify-center border border-ink/30 px-4 text-[15px] font-medium text-ink hover:border-ink hover:bg-mist"
+              >
+                回今日页一键体验
+              </Link>
+            </>
+          ) : (
+            <Link
+              to="/wrong"
+              className="inline-flex min-h-[44px] items-center justify-center border border-ink/30 px-4 text-[15px] font-medium text-ink hover:border-ink hover:bg-mist"
+            >
+              去错题本处理
+            </Link>
+          )}
+        </div>
       </section>
     </WorkbenchPage>
   );

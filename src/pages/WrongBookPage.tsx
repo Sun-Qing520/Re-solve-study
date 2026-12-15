@@ -16,7 +16,10 @@ import {
 } from '../data/labels';
 import { createDemoRecords, isDemoRecord } from '../data/demoRecords';
 import { findQuestionById } from '../data/questions';
+import { useNow } from '../hooks/useNow';
+import { useQuestionBank } from '../hooks/useQuestionBank';
 import { useWrongQuestions } from '../hooks/useWrongQuestions';
+import { screeningStore } from '../lib/screeningStore';
 import { canStartReview, reviewStageLabel } from '../lib/reviewSchedule';
 import { countByStatus, filterRecords, WRONG_QUESTION_FILTERS } from '../lib/reviewStats';
 import type { WrongQuestionFilter } from '../lib/reviewStats';
@@ -103,10 +106,12 @@ function taskSurfaceLabel(record: WrongQuestion, now: Date, templateId: string):
 export function WrongBookPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const { total } = useQuestionBank();
   const { records, problem, saveFailed, store } = useWrongQuestions();
   const [confirmClear, setConfirmClear] = useState(false);
   const [confirmDemo, setConfirmDemo] = useState(false);
   const [announcement, setAnnouncement] = useState<string | null>(null);
+  const [showTodayJump, setShowTodayJump] = useState(false);
 
   const wantsDemo = searchParams.get('demo') === '1';
   useEffect(() => {
@@ -117,11 +122,19 @@ export function WrongBookPage() {
     next.delete('demo');
     setSearchParams(next, { replace: true });
     if (records.length === 0) {
-      setConfirmDemo(true);
+      const result = store.loadDemoRecords();
+      if (result.ok) {
+        setAnnouncement(
+          `已载入 ${DEMO_RECORD_COUNT} 条演示记录，可去今日页直接体验到期与逾期回测。`,
+        );
+        setShowTodayJump(true);
+      } else {
+        setAnnouncement(`演示数据已在当前页面生效，但没有写入本地存储。${result.message ?? ''}`);
+      }
     }
-  }, [wantsDemo, searchParams, setSearchParams, records.length]);
+  }, [wantsDemo, searchParams, setSearchParams, records.length, store]);
 
-  const now = new Date();
+  const now = useNow();
   const counts = countByStatus(records);
   const demoCount = records.filter(isDemoRecord).length;
   const paramFilter = searchParams.get('filter');
@@ -150,7 +163,9 @@ export function WrongBookPage() {
   function clearAll() {
     const removed = records.length;
     const result = store.clearAll();
+    screeningStore.clearAll();
     setConfirmClear(false);
+    setShowTodayJump(false);
     setAnnouncement(
       result.ok
         ? `已删除 ${removed} 条错题记录，数据恢复到空白状态。`
@@ -158,17 +173,27 @@ export function WrongBookPage() {
     );
   }
 
+  function requestLoadDemo() {
+    if (records.length === 0) {
+      loadDemo();
+      return;
+    }
+    setConfirmDemo(true);
+  }
+
   function loadDemo() {
     const replaced = records.length;
     const result = store.loadDemoRecords();
     setConfirmDemo(false);
     if (result.ok) {
+      setShowTodayJump(true);
       setAnnouncement(
         `已载入演示数据，当前共 ${store.getSnapshot().records.length} 条记录` +
           `${replaced > 0 ? `（覆盖原有 ${replaced} 条）` : ''}，可在今日页查看到期与逾期回测。`,
       );
       return;
     }
+    setShowTodayJump(false);
     setAnnouncement(`演示数据已在当前页面生效，但没有写入本地存储。${result.message ?? ''}`);
   }
 
@@ -213,7 +238,7 @@ export function WrongBookPage() {
             <div className="mt-3 flex flex-col items-stretch gap-2">
               <button
                 type="button"
-                onClick={() => setConfirmDemo(true)}
+                onClick={requestLoadDemo}
                 className="inline-flex min-h-[44px] items-center justify-center border border-ink/30 px-4 text-[15px] font-medium text-ink hover:border-ink hover:bg-mist"
               >
                 载入演示数据
@@ -271,12 +296,17 @@ export function WrongBookPage() {
         </p>
       ) : null}
       {announcement ? (
-        <p
+        <div
           role="status"
-          className="mt-3 border-l-2 border-ink/30 bg-mist/60 py-2 pl-3 text-[14px] leading-6 text-ink/75"
+          className="mt-3 flex flex-wrap items-center justify-between gap-2 border-l-2 border-ink bg-mark/40 py-2.5 pl-3 pr-3 text-[14px] leading-6 text-ink"
         >
-          {announcement}
-        </p>
+          <span>{announcement}</span>
+          {showTodayJump ? (
+            <Link to="/" className="shrink-0 font-medium text-ink">
+              <span className="note-underline">去今日页开始回测 →</span>
+            </Link>
+          ) : null}
+        </div>
       ) : null}
 
       <div
@@ -338,7 +368,7 @@ export function WrongBookPage() {
               )}
               <button
                 type="button"
-                onClick={() => setConfirmDemo(true)}
+                onClick={requestLoadDemo}
                 className="inline-flex min-h-[44px] items-center justify-center border border-ink/30 px-4 text-[15px] font-medium text-ink hover:border-ink hover:bg-mist"
               >
                 载入演示数据
@@ -537,7 +567,7 @@ export function WrongBookPage() {
               这将删除当前浏览器中的 {records.length} 条错题记录（含状态与全部复训、回测尝试），
               回到没有任何记录的空白状态，操作无法撤销。
             </p>
-            <p className="mt-2">题模型库的 12 道演示题不受影响。</p>
+            <p className="mt-2">题模型库的 {total} 道演示题不受影响。</p>
           </>
         }
         confirmLabel="确认恢复空白"

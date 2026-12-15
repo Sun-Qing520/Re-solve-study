@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { ERROR_TYPE_LABELS } from '../data/labels';
 import { suggestDiagnosis } from '../lib/errorAdvice';
 import { wrongQuestionStore } from '../lib/wrongQuestionStore';
@@ -28,6 +29,7 @@ export function DiagnosisDialog({
   onClose,
   onConfirmed,
 }: DiagnosisDialogProps) {
+  const navigate = useNavigate();
   const advice = suggestDiagnosis(question, record.originalWrongOptionId);
   const [chosen, setChosen] = useState<ErrorType>(record.selfReportedErrorType ?? advice.errorType);
   const [error, setError] = useState<string | null>(null);
@@ -41,7 +43,7 @@ export function DiagnosisDialog({
     setError(null);
   }, [open, record.id, record.selfReportedErrorType, advice.errorType]);
 
-  function confirm() {
+  function confirm(startPracticeNow: boolean) {
     const result = wrongQuestionStore.confirmDiagnosis(record.id, chosen);
     if (!result.ok) {
       setError(result.message ?? '确认失败，请重试。');
@@ -50,6 +52,9 @@ export function DiagnosisDialog({
     setError(null);
     onConfirmed?.(chosen);
     onClose();
+    if (startPracticeNow) {
+      navigate(`/practice/${record.id}`);
+    }
   }
 
   const chosenOptionText =
@@ -67,8 +72,11 @@ export function DiagnosisDialog({
           <Button variant="secondary" onClick={onClose}>
             稍后处理
           </Button>
-          <Button variant="primary" onClick={confirm}>
-            确认错因
+          <Button variant="secondary" onClick={() => confirm(false)}>
+            仅保存错因
+          </Button>
+          <Button variant="primary" onClick={() => confirm(true)}>
+            确认并立即复训 →
           </Button>
         </>
       }
