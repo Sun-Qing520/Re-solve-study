@@ -24,16 +24,18 @@ function template(id: string): QuestionTemplate {
 }
 
 describe('generateVariant 入口', () => {
-  it('全部 12 道题模型都接入变式引擎', () => {
+  it('T01—T18 接入变式引擎，T19—T24 尚未接入', () => {
     expect([...VARIANT_TEMPLATE_IDS]).toEqual([
       'T01', 'T02', 'T03', 'T04', 'T05', 'T06', 'T07', 'T08', 'T09', 'T10', 'T11', 'T12',
+      'T13', 'T14', 'T15', 'T16', 'T17', 'T18',
     ]);
     expect(supportedTemplateIds()).toEqual([...VARIANT_TEMPLATE_IDS]);
-    expect(isVariantTemplateId('T09')).toBe(true);
+    expect(isVariantTemplateId('T17')).toBe(true);
+    expect(isVariantTemplateId('T19')).toBe(false);
     expect(isVariantTemplateId('T99')).toBe(false);
   });
 
-  it('三个入口生成的快照都通过校验', () => {
+  it('每个入口生成的快照都通过校验', () => {
     for (const templateId of VARIANT_TEMPLATE_IDS) {
       for (const seed of [0, 1, 7, 42, 999, 123456]) {
         const snapshot = generateVariant(templateId, seed, AT);
@@ -45,7 +47,8 @@ describe('generateVariant 入口', () => {
     }
   });
 
-  it('不存在的题目会被拒绝', () => {
+  it('尚未接入与不存在的题目会被拒绝', () => {
+    expect(() => generateVariant('T19', 1, AT)).toThrow(/尚未接入变式/);
     expect(() => generateVariant('T99', 1, AT)).toThrow(/不在变式题清单/);
   });
 
@@ -203,7 +206,7 @@ describe('generateVariant 历史签名去重', () => {
   it('连续多轮生成不会重复命中已做过的变式', () => {
     const rounds: Record<string, number> = {
       T01: 20, T02: 20, T03: 20, T04: 20, T05: 20, T06: 8, T07: 15, T08: 10,
-      T09: 8, T10: 15, T11: 15, T12: 12,
+      T09: 8, T10: 15, T11: 15, T12: 12, T13: 12, T14: 15, T15: 15, T16: 8, T17: 6, T18: 15,
     };
     for (const templateId of VARIANT_TEMPLATE_IDS) {
       const seen = new Set<string>();

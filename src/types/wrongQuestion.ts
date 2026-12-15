@@ -48,7 +48,7 @@ export interface PracticeAttempt {
 
 export interface WrongQuestion {
   readonly id: string;
-  /** 关联的种子题模型 id（T01—T12）。 */
+  /** 关联的种子题模型 id（T01—T24）。 */
   readonly templateId: string;
   /** 学生当时选错的选项。 */
   readonly originalWrongOptionId: OptionId;

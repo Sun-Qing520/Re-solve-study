@@ -125,6 +125,18 @@ export function tesla(value: number): string {
   return math(`${formatNumber(value)}\\,\\mathrm{T}`);
 }
 
+export function kilowatts(value: number): string {
+  return math(`${formatNumber(value)}\\,\\mathrm{kW}`);
+}
+
+export function newtonSeconds(value: number): string {
+  return math(`${formatNumber(value)}\\,\\mathrm{N\\cdot s}`);
+}
+
+export function squareMetres(value: number): string {
+  return math(`${formatNumber(value)}\\,\\mathrm{m^2}`);
+}
+
 /** 判断数值在浮点噪声内是至多两位小数的有限小数，保证选项格式统一且无精度尾巴。 */
 export function isTwoDecimalValue(value: number): boolean {
   if (!Number.isFinite(value)) {

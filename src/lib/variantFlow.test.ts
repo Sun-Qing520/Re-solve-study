@@ -344,7 +344,7 @@ describe('历史变式去重与答错换新变式', () => {
     return new Date(record.dueAt);
   }
 
-  it.each(['T01', 'T02', 'T03', 'T04', 'T05', 'T06', 'T07', 'T08', 'T09', 'T10', 'T11', 'T12'] as const)(
+  it.each(['T01', 'T02', 'T03', 'T04', 'T05', 'T06', 'T07', 'T08', 'T09', 'T10', 'T11', 'T12', 'T13', 'T14', 'T15', 'T16', 'T17', 'T18'] as const)(
     '%s 连续多轮任务（含答错重做与换新变式）不会重复已做过的变式',
     (templateId) => {
       const base = template(templateId);
