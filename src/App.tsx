@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AppNav } from './components/AppNav';
+import { QuickGuideDialog } from './components/QuickGuideDialog';
 import { BankPage } from './pages/BankPage';
 import { PracticePage } from './pages/PracticePage';
 import { RecordsPage } from './pages/RecordsPage';
@@ -7,6 +9,8 @@ import { TodayPage } from './pages/TodayPage';
 import { WrongBookPage } from './pages/WrongBookPage';
 
 export function App() {
+  const [guideOpen, setGuideOpen] = useState(false);
+
   return (
     <div className="min-h-screen bg-paper text-ink">
       <a href="#main-content" className="skip-link">
@@ -17,12 +21,21 @@ export function App() {
         <div className="flex flex-1 flex-col lg:flex-row">
           <aside className="border-b border-ink/15 lg:w-[15rem] lg:shrink-0 lg:border-b-0 lg:border-r">
             <div className="lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col">
-              <div className="px-4 pb-4 pt-6 sm:px-6 lg:px-6 lg:pb-6 lg:pt-8">
-                <p className="font-kai text-[26px] leading-none tracking-[0.1em]">再会一题</p>
-                <p className="mt-2.5 text-[13px] leading-5 text-ink/55">高考物理错题复训工作台</p>
-                <p className="mt-3 border-t border-ink/10 pt-3 font-kai text-[13px] leading-5 text-ink/45">
-                  错题 → 错因 → 变式 → 回测 → 掌握
-                </p>
+              <div className="flex items-start justify-between gap-3 px-4 pb-4 pt-5 sm:px-6 lg:block lg:px-6 lg:pb-6 lg:pt-8">
+                <div>
+                  <p className="flex items-baseline gap-2">
+                    <span className="font-kai text-[26px] leading-none tracking-[0.1em]">再解</span>
+                    <span className="font-mono text-[12px] tracking-wide text-ink/45">Re-solve</span>
+                  </p>
+                  <p className="mt-2 text-[13px] leading-5 text-ink/55">高考错题复训工作台 · 物理</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setGuideOpen(true)}
+                  className="inline-flex min-h-[44px] shrink-0 items-center text-[13px] text-ink/65 hover:text-ink lg:mt-3 lg:min-h-0 lg:border-t lg:border-ink/10 lg:pt-3"
+                >
+                  <span className="note-underline">15 秒看懂怎么用</span>
+                </button>
               </div>
               <AppNav />
               <div className="mt-auto hidden border-t border-ink/10 px-6 py-5 text-[12px] leading-5 text-ink/40 lg:block">
@@ -47,9 +60,11 @@ export function App() {
         </div>
 
         <footer className="border-t border-ink/10 px-4 py-5 text-[12px] leading-5 text-ink/45 sm:px-6 lg:px-10">
-          数据仅保存在当前浏览器：清理浏览器数据会丢失记录，不会跨设备同步。首版不依赖后端与外部接口。
+          数据仅保存在当前浏览器：清理浏览器数据会丢失记录，不会跨设备同步。
         </footer>
       </div>
+
+      <QuickGuideDialog open={guideOpen} onClose={() => setGuideOpen(false)} />
     </div>
   );
 }
