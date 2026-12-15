@@ -103,7 +103,8 @@ export function generateT10Variant(seed: number, now: Date = new Date()): Varian
     const U1 = emf - I1 * r;
     const U2 = emf - I2 * r;
     const u2Wrong = 2 * U1 - U2;
-    if (u2Wrong <= 0 || ![U1, U2, u2Wrong, R1, R2].every(isTwoDecimalValue)) {
+    // 典型误选的路端电压必须为正且不超过电动势，避免违背物理常识的干扰项。
+    if (u2Wrong <= 0 || u2Wrong >= emf || ![U1, U2, u2Wrong, R1, R2].every(isTwoDecimalValue)) {
       continue;
     }
     const draw: Draw = { emf, r, R1, R2, I1, I2, U1, U2, u2Wrong, increased: R2 > R1 };

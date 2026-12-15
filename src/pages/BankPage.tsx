@@ -1,29 +1,53 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { DemoBadge } from '../components/DemoBadge';
 import { MathText } from '../components/MathText';
 import { QuestionCard } from '../components/QuestionCard';
 import { RecordWrongDialog } from '../components/RecordWrongDialog';
 import { AsideBlock, PageHeading, WorkbenchPage } from '../components/Workbench';
-import { QUESTION_BANK_NOTICE, type PhysicsModule, type QuestionTemplate } from '../types/question';
+import { ERROR_TYPE_LABELS } from '../data/labels';
+import { ERROR_TYPES, QUESTION_BANK_NOTICE, type ErrorType, type PhysicsModule, type QuestionTemplate } from '../types/question';
 import { useQuestionBank } from '../hooks/useQuestionBank';
 import { useWrongQuestions } from '../hooks/useWrongQuestions';
+import { filterQuestionBank, variantCoverage } from '../lib/questionFilter';
+import { isVariantTemplateId, supportedTemplateIds } from '../lib/variants/index';
 
 type ModuleFilter = PhysicsModule | '全部';
+type ErrorFilter = ErrorType | '全部';
 
 export function BankPage() {
   const { bank, total, moduleCounts } = useQuestionBank();
   const { records } = useWrongQuestions();
   const [filter, setFilter] = useState<ModuleFilter>('全部');
+  const [keyword, setKeyword] = useState('');
+  const [errorFilter, setErrorFilter] = useState<ErrorFilter>('全部');
   const [openId, setOpenId] = useState<string | null>(null);
   const [recordQuestion, setRecordQuestion] = useState<QuestionTemplate | null>(null);
   const [recordOpen, setRecordOpen] = useState(false);
 
   const filters: readonly ModuleFilter[] = ['全部', ...moduleCounts.map((entry) => entry.module)];
-  const visible = bank.filter((question) => filter === '全部' || question.module === filter);
+  const visible = useMemo(
+    () => filterQuestionBank(bank, { module: filter, keyword, errorType: errorFilter }),
+    [bank, filter, keyword, errorFilter],
+  );
+  const coverage = useMemo(() => variantCoverage(bank, isVariantTemplateId), [bank]);
+  const supportedCount = supportedTemplateIds().length;
+  const unsupportedRange =
+    coverage.unsupportedIds.length > 0
+      ? `${coverage.unsupportedIds[0]}—${coverage.unsupportedIds[coverage.unsupportedIds.length - 1]}`
+      : '';
+
   const recordedCounts = new Map<string, number>();
   for (const record of records) {
     recordedCounts.set(record.templateId, (recordedCounts.get(record.templateId) ?? 0) + 1);
   }
+
+  const filterSummary = [
+    filter,
+    errorFilter !== '全部' ? ERROR_TYPE_LABELS[errorFilter] : null,
+    keyword.trim() !== '' ? `关键词「${keyword.trim()}」` : null,
+  ]
+    .filter((part): part is string => part !== null)
+    .join(' · ');
 
   return (
     <WorkbenchPage
@@ -35,8 +59,14 @@ export function BankPage() {
 
           <AsideBlock title="变式范围">
             <p>
-              全部 {total} 道题模型都会在任务真正开始时生成参数化或条件组合变式，不再按原题作答。
+              目前 {supportedTemplateIds().join('、')} 共 {supportedCount} 道已接入变式引擎，
+              会在任务真正开始时生成参数化或条件组合变式。
             </p>
+            {coverage.unsupportedIds.length > 0 ? (
+              <p className="mt-1.5">
+                其余 {coverage.unsupportedIds.length} 道（{unsupportedRange}）暂按原题作答，下一步即将接入变式。
+              </p>
+            ) : null}
             <p className="mt-1.5">变式会重新计算题干、选项、答案与解析，不是随机改数字。</p>
           </AsideBlock>
 
@@ -52,9 +82,9 @@ export function BankPage() {
       }
     >
       <PageHeading
-        kicker="题模型库 · 12 道种子题"
+        kicker={`题模型库 · ${total} 道种子题`}
         title="题模型库"
-        lead="共 12 道高考物理单选模型题。展开任意题目查看题干、选项与解析，并从详情记录「我曾做错这道题」。"
+        lead={`共 ${total} 道高考物理单选模型题，其中 ${coverage.supportedCount} 道已接入变式引擎。展开任意题目查看题干、选项与解析，并从详情记录「我曾做错这道题」。`}
         meta={
           <>
             <DemoBadge />
@@ -94,26 +124,63 @@ export function BankPage() {
         })}
       </div>
 
+      <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center">
+        <label className="flex min-h-[44px] flex-1 items-center gap-2 border border-ink/25 bg-paper px-3">
+          <span className="font-kai text-[13px] text-ink/50">搜索</span>
+          <input
+            type="search"
+            value={keyword}
+            onChange={(event) => setKeyword(event.target.value)}
+            placeholder="按题号、标题或知识点过滤"
+            aria-label="按题号、标题或知识点搜索题模型"
+            className="min-w-0 flex-1 bg-transparent text-[15px] leading-6 text-ink placeholder:text-ink/35 focus:outline-none"
+          />
+        </label>
+        <label className="flex min-h-[44px] items-center gap-2 border border-ink/25 bg-paper px-3">
+          <span className="font-kai text-[13px] text-ink/50">错因</span>
+          <select
+            value={errorFilter}
+            onChange={(event) => setErrorFilter(event.target.value as ErrorFilter)}
+            aria-label="按错因类型筛选题模型"
+            className="min-h-[44px] bg-transparent text-[15px] leading-6 text-ink focus:outline-none"
+          >
+            <option value="全部">全部错因</option>
+            {ERROR_TYPES.map((errorType) => (
+              <option key={errorType} value={errorType}>
+                {ERROR_TYPE_LABELS[errorType]}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
       <p className="mt-2 text-[13px] leading-5 text-ink/45" role="status">
-        当前筛选：{filter}，共 {visible.length} 道。
+        当前筛选：{filterSummary}，共 {visible.length} 道。
       </p>
 
-      <ul className="mt-4 divide-y divide-ink/10 border-b border-ink/15">
-        {visible.map((question) => (
-          <li key={question.id}>
-            <QuestionCard
-              question={question}
-              isOpen={openId === question.id}
-              onToggle={() => setOpenId(openId === question.id ? null : question.id)}
-              recordedCount={recordedCounts.get(question.id) ?? 0}
-              onRecordWrong={(target) => {
-                setRecordQuestion(target);
-                setRecordOpen(true);
-              }}
-            />
-          </li>
-        ))}
-      </ul>
+      {visible.length === 0 ? (
+        <p className="mt-4 border-l-2 border-ink/30 py-2 pl-3 text-[15px] leading-7 text-ink/70">
+          没有符合条件的题模型，请调整模块、错因或关键词。
+        </p>
+      ) : (
+        <ul className="mt-4 divide-y divide-ink/10 border-b border-ink/15">
+          {visible.map((question) => (
+            <li key={question.id}>
+              <QuestionCard
+                question={question}
+                isOpen={openId === question.id}
+                onToggle={() => setOpenId(openId === question.id ? null : question.id)}
+                recordedCount={recordedCounts.get(question.id) ?? 0}
+                variantSupported={isVariantTemplateId(question.id)}
+                onRecordWrong={(target) => {
+                  setRecordQuestion(target);
+                  setRecordOpen(true);
+                }}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
 
       {recordQuestion ? (
         <RecordWrongDialog
@@ -124,7 +191,7 @@ export function BankPage() {
       ) : null}
 
       <p className="mt-4 text-[13px] leading-5 text-ink/45">
-        题库内容为演示数据，题目、答案与解析来自项目内文档；全部题模型会按种子生成变式，延迟回测按 1、3、7 天调度。
+        题库内容为演示数据，题目、答案与解析来自项目内文档；已接入变式的题模型按种子生成变式，延迟回测按 1、3、7 天调度。
       </p>
     </WorkbenchPage>
   );

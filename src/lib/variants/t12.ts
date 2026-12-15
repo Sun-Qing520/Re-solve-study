@@ -18,7 +18,8 @@ import {
  * 组合空间 = 吸/放热 × 气体对外做功/外界对气体做功 × 热量与功的数值，
  * 严格采用原题符号约定 $\Delta U=Q-W$（吸热 Q 为正、气体对外做功 W 为正）。
  * 约束 $|Q|\neq|W|$ 保证 $\Delta U\neq0$；结果正写「增加」、负写「减少」。
- * 典型误选：符号用反，内能变化方向判反；干扰项把热量与功的数值直接相加/相减混淆。
+ * 典型误选：做功符号用反，误用 $\Delta U=Q+W$，按其真实方向与绝对值生成；
+ * 干扰项为正确值与误选值各自的方向反转。
  */
 
 const HEATS = [100, 200, 300, 400, 500, 600, 800] as const;
@@ -35,7 +36,9 @@ interface Draw {
   readonly dU: number;
   readonly trend: '增加' | '减少';
   readonly mag: number;
-  readonly other: number;
+  readonly dUWrong: number;
+  readonly trendW: '增加' | '减少';
+  readonly magW: number;
 }
 
 function changeText(trend: string, energy: number): string {
@@ -61,7 +64,10 @@ function buildTexts(
       `一定质量的理想气体${heatText} ${joules(qAbs)} 的热量，同时${workText} ${joules(wAbs)}。` +
       '该过程中气体内能的变化量为：',
     typicalErrorNote:
-      '热量或功的符号用反，把该减的写成加（或该加的写成减），内能变化方向判反。',
+      '做功的符号用反，误用 $\\Delta U=Q+W$：' +
+      (gasDoesWork
+        ? '气体对外界做功本应使内能减少，却被当成增加。'
+        : '外界对气体做功本应使内能增加，却被当成减少。'),
     hints: buildHints(
       '先统一“吸热、放热、气体对外做功、外界对气体做功”的符号约定。',
       `${heatEffect}，${workEffect}。`,
@@ -94,16 +100,18 @@ export function generateT12Variant(seed: number, now: Date = new Date()): Varian
     const dU = qIn - wOut;
     const trend = dU > 0 ? '增加' : '减少';
     const mag = Math.abs(dU);
-    const sum = qAbs + wAbs;
-    const diff = Math.abs(qAbs - wAbs);
-    const other = mag === sum ? diff : sum;
-    const draw: Draw = { qAbs, wAbs, absorb, gasDoesWork, qIn, wOut, dU, trend, mag, other };
+    // 典型误选：做功符号用反，误用 ΔU=Q+W。|Q|≠|W| 保证 dUWrong≠0 且与 dU 的绝对值不同。
+    const dUWrong = qIn + wOut;
+    const trendW = dUWrong > 0 ? '增加' : '减少';
+    const magW = Math.abs(dUWrong);
+    const draw: Draw = { qAbs, wAbs, absorb, gasDoesWork, qIn, wOut, dU, trend, mag, dUWrong, trendW, magW };
     const flipped = trend === '增加' ? '减少' : '增加';
+    const flippedW = trendW === '增加' ? '减少' : '增加';
     const options = assignOptions(next, [
       { text: changeText(trend, mag), role: 'correct' },
-      { text: changeText(flipped, mag), role: 'typical' },
-      { text: changeText(trend, other), role: 'distractor' },
-      { text: changeText(flipped, other), role: 'distractor' },
+      { text: changeText(trendW, magW), role: 'typical' },
+      { text: changeText(flipped, mag), role: 'distractor' },
+      { text: changeText(flippedW, magW), role: 'distractor' },
     ]);
     if (!options) {
       continue;
@@ -126,7 +134,9 @@ export function generateT12Variant(seed: number, now: Date = new Date()): Varian
         dU,
         trend,
         mag,
-        other,
+        dUWrong,
+        trendW,
+        magW,
       },
     });
   }

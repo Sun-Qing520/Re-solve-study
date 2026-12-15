@@ -1,0 +1,65 @@
+import { describe, expect, it } from 'vitest';
+import { questionTemplates } from '../data/questions';
+import { isVariantTemplateId } from './variants/index';
+import { DEFAULT_BANK_FILTER, filterQuestionBank, variantCoverage } from './questionFilter';
+
+function idsOf(filter: Parameters<typeof filterQuestionBank>[1]): string[] {
+  return filterQuestionBank(questionTemplates, filter).map((question) => question.id);
+}
+
+describe('filterQuestionBank 题模型检索', () => {
+  it('默认条件返回全部题目', () => {
+    expect(idsOf(DEFAULT_BANK_FILTER)).toHaveLength(questionTemplates.length);
+  });
+
+  it('按模块精确筛选', () => {
+    expect(idsOf({ ...DEFAULT_BANK_FILTER, module: '光学与波' })).toEqual(['T21', 'T22']);
+    expect(idsOf({ ...DEFAULT_BANK_FILTER, module: '近代物理' })).toEqual(['T23', 'T24']);
+  });
+
+  it('关键词对题号大小写不敏感，并匹配标题与知识点', () => {
+    expect(idsOf({ ...DEFAULT_BANK_FILTER, keyword: 't13' })).toEqual(['T13']);
+    expect(idsOf({ ...DEFAULT_BANK_FILTER, keyword: '平抛' })).toEqual(['T13']);
+    expect(idsOf({ ...DEFAULT_BANK_FILTER, keyword: '光电效应' })).toEqual(['T23']);
+  });
+
+  it('关键词两端空白被忽略，纯空白不过滤', () => {
+    expect(idsOf({ ...DEFAULT_BANK_FILTER, keyword: '  T21  ' })).toEqual(['T21']);
+    expect(idsOf({ ...DEFAULT_BANK_FILTER, keyword: '   ' })).toHaveLength(questionTemplates.length);
+  });
+
+  it('按错因筛选只返回包含该错因的题目', () => {
+    const result = filterQuestionBank(questionTemplates, { ...DEFAULT_BANK_FILTER, errorType: 'direction_sign' });
+    expect(result.length).toBeGreaterThan(0);
+    for (const question of result) {
+      expect(question.errorTypes).toContain('direction_sign');
+    }
+    expect(result.map((question) => question.id)).toContain('T15');
+  });
+
+  it('模块、关键词、错因三者取交集', () => {
+    expect(idsOf({ module: '力学', keyword: '动量', errorType: '全部' })).toEqual(['T07', 'T15']);
+    expect(idsOf({ module: '力学', keyword: '动量', errorType: 'direction_sign' })).toEqual(['T15']);
+  });
+
+  it('无匹配时返回空列表', () => {
+    expect(idsOf({ ...DEFAULT_BANK_FILTER, keyword: '不存在的关键词xyz' })).toEqual([]);
+    expect(idsOf({ module: '热学', keyword: '光电', errorType: '全部' })).toEqual([]);
+  });
+});
+
+describe('variantCoverage 变式覆盖统计', () => {
+  it('统计已接入数量与尚未接入的题号', () => {
+    const coverage = variantCoverage(questionTemplates, isVariantTemplateId);
+    expect(coverage.supportedCount).toBe(12);
+    expect(coverage.unsupportedIds).toEqual([
+      'T13', 'T14', 'T15', 'T16', 'T17', 'T18', 'T19', 'T20', 'T21', 'T22', 'T23', 'T24',
+    ]);
+  });
+
+  it('全部接入时没有未接入题号', () => {
+    const coverage = variantCoverage(questionTemplates, () => true);
+    expect(coverage.supportedCount).toBe(questionTemplates.length);
+    expect(coverage.unsupportedIds).toEqual([]);
+  });
+});

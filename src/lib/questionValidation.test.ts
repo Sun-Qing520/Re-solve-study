@@ -56,9 +56,14 @@ describe('validateQuestion 能挡住坏数据', () => {
 });
 
 describe('validateBank 的整库规则', () => {
-  it('缺少题目时报错', () => {
+  it('缺少原始种子题时报错', () => {
     const issues = validateBank(mechanicsQuestions);
-    expect(issues.some((issue) => issue.message.startsWith('题库应恰好包含'))).toBe(true);
+    expect(issues.some((issue) => issue.message.startsWith('缺少原始种子题'))).toBe(true);
+  });
+
+  it('题号不连续时报错', () => {
+    const issues = validateBank([base, mechanicsQuestions[2] as QuestionTemplate]);
+    expect(issues.some((issue) => issue.message.startsWith('题号必须从 T01 起递增连续'))).toBe(true);
   });
 
   it('题号重复时报错', () => {

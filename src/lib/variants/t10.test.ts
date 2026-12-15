@@ -67,6 +67,7 @@ describe('T10 闭合电路变式生成', () => {
       expect(U2).toBeCloseTo(I2 * R2, 6);
       expect(u2Wrong).toBeCloseTo(2 * U1 - U2, 6);
       expect(u2Wrong).toBeGreaterThan(0);
+      expect(u2Wrong).toBeLessThan(emf);
       expect(U1).not.toBe(U2);
       for (const value of [R1, R2, I1, I2, U1, U2, u2Wrong]) {
         expect(Math.abs(value * 100 - Math.round(value * 100))).toBeLessThan(1e-6);

@@ -8,6 +8,7 @@ interface QuestionCardProps {
   readonly isOpen: boolean;
   readonly onToggle: () => void;
   readonly recordedCount: number;
+  readonly variantSupported: boolean;
   readonly onRecordWrong: (question: QuestionTemplate) => void;
 }
 
@@ -16,6 +17,7 @@ export function QuestionCard({
   isOpen,
   onToggle,
   recordedCount,
+  variantSupported,
   onRecordWrong,
 }: QuestionCardProps) {
   const panelId = useId();
@@ -40,6 +42,7 @@ export function QuestionCard({
             <span className="mt-0.5 block text-[13px] leading-5 text-ink/50">
               {question.module} · {question.knowledgePoint}
               {recordedCount > 0 ? ` · 已录 ${recordedCount} 次` : ''}
+              {variantSupported ? '' : ' · 暂按原题'}
             </span>
           </span>
           <span className="note-underline shrink-0 self-start pt-1 text-[13px] text-ink/55">
@@ -76,6 +79,9 @@ export function QuestionCard({
                 <p className="font-kai text-[13px] leading-5 text-ink/50">变式类型</p>
                 <p className="mt-1 text-[15px] leading-6 text-ink">
                   {VARIANT_KIND_LABELS[question.variantKind]}
+                </p>
+                <p className="mt-0.5 text-[13px] leading-5 text-ink/50">
+                  {variantSupported ? '已接入变式引擎' : '即将接入，当前按原题作答'}
                 </p>
               </div>
               <div>

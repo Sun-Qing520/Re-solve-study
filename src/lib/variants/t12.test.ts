@@ -18,7 +18,9 @@ interface T12Params {
   readonly dU: number;
   readonly trend: '增加' | '减少';
   readonly mag: number;
-  readonly other: number;
+  readonly dUWrong: number;
+  readonly trendW: '增加' | '减少';
+  readonly magW: number;
 }
 
 function params(snapshot: VariantSnapshot): T12Params {
@@ -80,18 +82,23 @@ describe('T12 热力学第一定律变式生成', () => {
     }
   });
 
-  it('典型误选符号用反，干扰项把热量与功的数值相加/相减混淆', () => {
+  it('典型误选是做功符号用反的 ΔU=Q+W，干扰项为方向反转', () => {
     for (const snapshot of variants) {
-      const { qAbs, wAbs, trend, mag, other } = params(snapshot);
+      const { qIn, wOut, trend, mag, dUWrong, trendW, magW } = params(snapshot);
+      // 独立复核：误用 ΔU=Q+W 的真实方向与绝对值。
+      const expectedWrong = qIn + wOut;
+      expect(dUWrong).toBe(expectedWrong);
+      expect(dUWrong).not.toBe(0);
+      expect(trendW).toBe(expectedWrong > 0 ? '增加' : '减少');
+      expect(magW).toBe(Math.abs(expectedWrong));
+      expect(magW).not.toBe(mag);
+      expect(optionChange(snapshot, snapshot.typicalWrongOptionId)).toEqual([trendW, magW]);
       const flipped = trend === '增加' ? '减少' : '增加';
-      expect(optionChange(snapshot, snapshot.typicalWrongOptionId)).toEqual([flipped, mag]);
-      const sum = qAbs + wAbs;
-      const diff = Math.abs(qAbs - wAbs);
-      expect([sum, diff]).toContain(other);
-      expect(other).not.toBe(mag);
+      const flippedW = trendW === '增加' ? '减少' : '增加';
       const changes = snapshot.options.map((option) => parseChange(option.text));
-      expect(changes).toContainEqual([trend, other]);
-      expect(changes).toContainEqual([flipped, other]);
+      expect(changes).toContainEqual([flipped, mag]);
+      expect(changes).toContainEqual([flippedW, magW]);
+      expect(snapshot.typicalErrorNote).toContain('做功的符号用反');
     }
   });
 

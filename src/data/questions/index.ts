@@ -1,13 +1,17 @@
 import type { PhysicsModule, QuestionTemplate } from '../../types/question';
 import { electromagneticsQuestions } from './electromagnetics';
 import { mechanicsQuestions } from './mechanics';
+import { modernPhysicsQuestions } from './modernPhysics';
+import { opticsWaveQuestions } from './opticsWave';
 import { thermalQuestions } from './thermal';
 
-/** 首版种子题库：T01—T12，共 12 道单选题，全部为演示数据。 */
+/** 种子题库：T01—T24，共 24 道单选题，全部为演示数据。 */
 export const questionTemplates: readonly QuestionTemplate[] = [
   ...mechanicsQuestions,
   ...electromagneticsQuestions,
   ...thermalQuestions,
+  ...opticsWaveQuestions,
+  ...modernPhysicsQuestions,
 ];
 
 export function findQuestionById(id: string): QuestionTemplate | undefined {

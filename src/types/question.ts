@@ -19,7 +19,7 @@ export const ERROR_TYPES = [
 
 export type ErrorType = (typeof ERROR_TYPES)[number];
 
-export const PHYSICS_MODULES = ['力学', '电磁学', '热学'] as const;
+export const PHYSICS_MODULES = ['力学', '电磁学', '热学', '光学与波', '近代物理'] as const;
 
 export type PhysicsModule = (typeof PHYSICS_MODULES)[number];
 

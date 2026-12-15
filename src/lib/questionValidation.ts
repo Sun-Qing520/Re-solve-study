@@ -8,7 +8,8 @@ import {
   type QuestionTemplate,
 } from '../types/question';
 
-export const EXPECTED_QUESTION_IDS = [
+/** 原始 12 道种子题必须保留；题库可在其后按编号连续扩容。 */
+export const REQUIRED_SEED_IDS = [
   'T01',
   'T02',
   'T03',
@@ -59,7 +60,7 @@ function inSet<T extends string>(value: string, candidates: readonly T[]): value
 export function validateQuestion(question: QuestionTemplate): string[] {
   const issues: string[] = [];
 
-  if (!/^T\d{2}$/.test(question.id)) {
+  if (!/^T\d{2,}$/.test(question.id)) {
     issues.push(`题号格式不正确：${question.id}`);
   }
 
@@ -170,7 +171,7 @@ export function validateQuestion(question: QuestionTemplate): string[] {
   return issues;
 }
 
-/** 校验整库：题号集合、去重、模块归属，以及每道题自身的规则。 */
+/** 校验整库：保留原始种子题、题号连续去重、模块归属，以及每道题自身的规则。 */
 export function validateBank(bank: readonly QuestionTemplate[]): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
 
@@ -188,12 +189,23 @@ export function validateBank(bank: readonly QuestionTemplate[]): ValidationIssue
     seenIds.add(question.id);
   }
 
-  const actualIds = bank.map((question) => question.id).join(',');
-  const expectedIds = EXPECTED_QUESTION_IDS.join(',');
-  if (actualIds !== expectedIds) {
+  for (const requiredId of REQUIRED_SEED_IDS) {
+    if (!seenIds.has(requiredId)) {
+      issues.push({ questionId: 'BANK', message: `缺少原始种子题 ${requiredId}，T01—T12 必须保留` });
+    }
+  }
+
+  // 题号必须从 T01 起按编号递增连续（T01..TNN），不允许跳号或缺口。
+  const numbers = bank
+    .map((question) => question.id)
+    .filter((id) => /^T\d{2,}$/.test(id))
+    .map((id) => Number(id.slice(1)))
+    .sort((a, b) => a - b);
+  const contiguous = numbers.length === bank.length && numbers.every((value, index) => value === index + 1);
+  if (!contiguous) {
     issues.push({
       questionId: 'BANK',
-      message: `题库应恰好包含 ${expectedIds}，实际为 ${actualIds || '（空）'}`,
+      message: `题号必须从 T01 起递增连续，实际为 ${bank.map((question) => question.id).join(',') || '（空）'}`,
     });
   }
 
