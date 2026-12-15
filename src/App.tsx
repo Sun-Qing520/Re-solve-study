@@ -1,15 +1,36 @@
 import { useState } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AppNav } from './components/AppNav';
 import { QuickGuideDialog } from './components/QuickGuideDialog';
 import { BankPage } from './pages/BankPage';
 import { PracticePage } from './pages/PracticePage';
 import { RecordsPage } from './pages/RecordsPage';
+import { ScreenPage } from './pages/ScreenPage';
 import { TodayPage } from './pages/TodayPage';
 import { WrongBookPage } from './pages/WrongBookPage';
 
 export function App() {
   const [guideOpen, setGuideOpen] = useState(false);
+  const location = useLocation();
+  const isFocusRoute =
+    location.pathname.startsWith('/practice/') || location.pathname === '/screen';
+
+  if (isFocusRoute) {
+    return (
+      <div className="min-h-screen bg-paper text-ink">
+        <a href="#main-content" className="skip-link">
+          跳到主要内容
+        </a>
+        <main id="main-content" className="mx-auto min-h-screen w-full max-w-[46rem] px-4 py-6 sm:px-6 lg:py-10">
+          <Routes>
+            <Route path="/screen" element={<ScreenPage />} />
+            <Route path="/practice/:recordId" element={<PracticePage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-paper text-ink">
