@@ -4,6 +4,15 @@
 
 ---
 
+## [v0.3.2] - 2026-12-16
+
+### 新增功能
+- **PWA 离线安装支持**：新增 `public/manifest.webmanifest`、品牌 `192×192` / `512×512` / `maskable` PNG 图标与零外部依赖的 Vite 构建期 Service Worker 插件（`src/lib/pwaBuild.ts`），自动预缓存全部哈希 JS/CSS、KaTeX `.woff2` 字体与核心静态资源，兼容根路径与 GitHub Pages 子路径部署。
+- **桌面安装与更新体验**：新增 `usePwa` 与 `PwaControls`，在支持 PWA 的浏览器中提供一键「安装到桌面（离线可用）」按钮、离线运行状态提示以及新版本发布后的「发现新版本 · 立即更新」平滑刷新提示（专注做题页保持无干扰不展示）。
+- **新增 PWA 单元测试**：覆盖预缓存筛选规则、Service Worker 生成内容与 `manifest.webmanifest` 结构校验（40 个测试文件 / 553 项通过）。
+
+---
+
 ## [v0.3.1] - 2026-12-15
 
 ### 新增与完善
