@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { VARIANT_KIND_LABELS } from '../data/labels';
 import { trialVariant } from '../lib/variantFlow';
 import { variantSignature } from '../lib/variants/primitives';
@@ -12,15 +12,25 @@ import { QuestionDiagram } from './QuestionDiagram';
 interface MasteredSelfTestProps {
   readonly record: WrongQuestion;
   readonly question: QuestionTemplate;
+  /** 从「考前回炉」入口跳转时自动抽取一道新变式 */
+  readonly autoStart?: boolean;
+  /** 当自测正在作答且尚未提交时回调 true，方便外层隐藏历史解析避免剧透 */
+  readonly onActiveChange?: (active: boolean) => void;
   readonly onReopen: (variant: VariantSnapshot) => string | null;
 }
 
 /**
- * 已掌握记录的巩固自测区：
- * 仅在当前页临时抽取新变式作答，不破坏已掌握状态；
+ * 阶段掌握记录的考前回炉自测区：
+ * 仅在当前页临时抽取新变式作答，不破坏阶段掌握状态；
  * 自测答错时提供需二次确认的「重新加入待复训」入口。
  */
-export function MasteredSelfTest({ record, question, onReopen }: MasteredSelfTestProps) {
+export function MasteredSelfTest({
+  record,
+  question,
+  autoStart = false,
+  onActiveChange,
+  onReopen,
+}: MasteredSelfTestProps) {
   const [snapshot, setSnapshot] = useState<VariantSnapshot | null>(null);
   const [seenSignatures, setSeenSignatures] = useState<ReadonlySet<string>>(() => {
     const initial = new Set<string>();
@@ -35,6 +45,20 @@ export function MasteredSelfTest({ record, question, onReopen }: MasteredSelfTes
   const [submitted, setSubmitted] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+
+  const isTestingActive = snapshot !== null && !submitted;
+
+  useEffect(() => {
+    onActiveChange?.(isTestingActive);
+  }, [isTestingActive, onActiveChange]);
+
+  useEffect(() => {
+    if (autoStart && snapshot === null) {
+      drawQuestion();
+    }
+    // 仅在 autoStart 开启且尚未抽题时自动抽题
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoStart]);
 
   function drawQuestion() {
     const recent = snapshot ? variantSignature(snapshot) : undefined;
@@ -62,31 +86,34 @@ export function MasteredSelfTest({ record, question, onReopen }: MasteredSelfTes
     snapshot?.options.find((option) => option.id === snapshot.correctOptionId)?.text ?? '';
 
   return (
-    <section className="mt-8 border-t border-ink/15 pt-4" aria-labelledby="mastered-self-test">
+    <section
+      className="mt-6 border-2 border-ink bg-paper p-4 sm:p-5"
+      aria-labelledby="mastered-self-test"
+    >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 id="mastered-self-test" className="font-kai text-[15px] leading-6 text-ink/70">
-          巩固自测
+        <h3 id="mastered-self-test" className="text-[16px] font-semibold leading-6 text-ink">
+          考前防遗忘 · 阶段掌握题回炉抽查
         </h3>
-        <p className="text-[13px] leading-5 text-ink/45">
-          不影响已掌握状态；答错可选择重新加入待复训
+        <p className="text-[13px] leading-5 text-ink/55">
+          不影响阶段掌握状态；答错可选择重新加入待复训
         </p>
       </div>
 
       {!snapshot ? (
-        <div className="mt-3 space-y-2">
+        <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-[15px] leading-7 text-ink/70">
-            想检查这道题是否仍然稳固，可以临时抽一道避开历史题面的新变式自测。
+            距离考试还有一段时间，随时抽一道避开历史题面的新变式盲测，检验是否真的稳固（作答期间自动隐藏旧解析）。
           </p>
           <button
             type="button"
             onClick={drawQuestion}
-            className="inline-flex min-h-[44px] items-center justify-center border border-ink bg-ink px-4 text-[15px] font-medium text-paper hover:bg-ink/80"
+            className="inline-flex min-h-[44px] shrink-0 items-center justify-center border border-ink bg-ink px-5 text-[15px] font-medium text-paper hover:bg-ink/80"
           >
-            抽一道新变式自测
+            抽一道新变式回炉 →
           </button>
         </div>
       ) : (
-        <div className="mt-4 space-y-4 border border-ink/15 bg-mist/40 p-4 sm:p-5">
+        <div className="mt-4 space-y-4 border-t border-ink/15 pt-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2 text-[13px] text-ink/50">
             <span>{VARIANT_KIND_LABELS[snapshot.kind]} · 临时巩固自测</span>
             <span>种子 {snapshot.seed}</span>
@@ -174,14 +201,7 @@ export function MasteredSelfTest({ record, question, onReopen }: MasteredSelfTes
           ) : null}
 
           {!submitted ? (
-            <div className="flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={submit}
-                className="inline-flex min-h-[44px] items-center justify-center border border-ink bg-ink px-4 text-[15px] font-medium text-paper hover:bg-ink/80"
-              >
-                提交自测答案
-              </button>
+            <div className="flex flex-wrap items-center justify-end gap-3">
               <button
                 type="button"
                 onClick={drawQuestion}
@@ -189,12 +209,19 @@ export function MasteredSelfTest({ record, question, onReopen }: MasteredSelfTes
               >
                 换一道
               </button>
+              <button
+                type="button"
+                onClick={submit}
+                className="inline-flex min-h-[44px] items-center justify-center border border-ink bg-ink px-5 text-[15px] font-medium text-paper hover:bg-ink/80"
+              >
+                提交自测答案
+              </button>
             </div>
           ) : (
             <div className="space-y-3 border-t-2 border-ink pt-3">
               <p className="text-[15px] font-semibold leading-7">
                 <span className={isCorrect ? 'text-ink' : 'text-signal'}>
-                  {isCorrect ? '✓ 巩固通过，仍保持「已掌握」状态' : '× 本次自测答错'}
+                  {isCorrect ? '✓ 回炉通过，继续保持「阶段掌握」状态' : '× 本次回炉答错'}
                 </span>
                 <span className="ml-2 font-normal text-ink/75">
                   正确答案：{snapshot.correctOptionId}（
@@ -225,7 +252,14 @@ export function MasteredSelfTest({ record, question, onReopen }: MasteredSelfTes
                 </ol>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3 pt-1">
+              <div className="flex flex-wrap items-center justify-end gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={drawQuestion}
+                  className="inline-flex min-h-[44px] items-center justify-center border border-ink/30 bg-paper px-4 text-[15px] font-medium text-ink hover:border-ink hover:bg-mist"
+                >
+                  再抽一道回炉
+                </button>
                 {!isCorrect ? (
                   <button
                     type="button"
@@ -235,13 +269,6 @@ export function MasteredSelfTest({ record, question, onReopen }: MasteredSelfTes
                     重新加入待复训
                   </button>
                 ) : null}
-                <button
-                  type="button"
-                  onClick={drawQuestion}
-                  className="inline-flex min-h-[44px] items-center justify-center border border-ink/30 bg-paper px-4 text-[15px] font-medium text-ink hover:border-ink hover:bg-mist"
-                >
-                  再抽一道自测
-                </button>
               </div>
             </div>
           )}
@@ -252,7 +279,7 @@ export function MasteredSelfTest({ record, question, onReopen }: MasteredSelfTes
             description={
               <>
                 <p>
-                  确认将这道「已掌握」错题重新加入「待复训」吗？
+                  确认将这道「阶段掌握」错题重新加入「待复训」吗？
                 </p>
                 <p className="mt-2">
                   确认后状态将回到待复训、回测阶段归零，并锁定刚才答错的这道变式作为下一轮复训题面；全部历史尝试记录会完整保留。
@@ -260,7 +287,7 @@ export function MasteredSelfTest({ record, question, onReopen }: MasteredSelfTes
               </>
             }
             confirmLabel="确认重新复训"
-            cancelLabel="保持已掌握"
+            cancelLabel="保持阶段掌握"
             onConfirm={() => {
               setConfirmOpen(false);
               const error = onReopen(snapshot);

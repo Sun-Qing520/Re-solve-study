@@ -41,7 +41,7 @@ const FILTER_LABELS: Record<WrongQuestionFilter, string> = {
   needs_diagnosis: '待定位',
   needs_practice: '待复训',
   waiting_review: '待回测',
-  mastered: '已掌握',
+  mastered: '阶段掌握',
 };
 
 const STATUS_ORDER: readonly WrongQuestionStatus[] = [
@@ -67,7 +67,7 @@ function isModuleFilter(value: string | null): value is PhysicsModule {
 /** 回测安排文案：只有到期与逾期才提供「开始回测」。 */
 function reviewPlanLabel(record: WrongQuestion, now: Date): string {
   if (record.status === 'mastered') {
-    return '已完成 1、3、7 天三次回测';
+    return '已完成 1、3、7、14、30 天五轮长周期回测';
   }
   if (record.status !== 'waiting_review' || !record.dueAt) {
     return '未排期';
@@ -86,7 +86,7 @@ function actionLabel(record: WrongQuestion, now: Date): string {
   if (record.status === 'waiting_review') {
     return canStartReview(record, now) ? '开始回测' : '查看回测安排';
   }
-  return '查看掌握记录';
+  return '考前回炉抽查';
 }
 
 /** 本轮题面的说明：没有快照时不要用「原题」掩盖即将生成的变式。 */
@@ -248,6 +248,10 @@ export function WrongBookPage() {
   function primaryAction(record: WrongQuestion) {
     if (record.status === 'needs_diagnosis') {
       openDiagnosis(record);
+      return;
+    }
+    if (record.status === 'mastered') {
+      navigate(`/practice/${record.id}?recheck=1`);
       return;
     }
     navigate(`/practice/${record.id}`);

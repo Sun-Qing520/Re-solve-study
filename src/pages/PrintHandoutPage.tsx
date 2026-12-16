@@ -16,7 +16,7 @@ const FILTER_LABELS: Record<WrongQuestionFilter, string> = {
   needs_diagnosis: '待定位',
   needs_practice: '待复训',
   waiting_review: '待回测',
-  mastered: '已掌握',
+  mastered: '阶段掌握',
 };
 
 function isFilter(value: string | null): value is WrongQuestionFilter {

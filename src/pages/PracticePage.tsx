@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ERROR_TYPE_LABELS, HINT_KIND_LABELS, WRONG_QUESTION_STATUS_LABELS } from '../data/labels';
 import { findQuestionById } from '../data/questions';
 import type { AttemptKind, PracticeAttempt } from '../types/wrongQuestion';
 import { canUnlockNextHint, PRACTICE_PASS_NOTICE } from '../lib/reviewFlow';
 import {
   canStartReview,
+  isBlindReviewActive,
   reviewFailedMessage,
   reviewPassedMessage,
   reviewStageLabel,
@@ -51,11 +52,14 @@ function formatTime(iso: string): string {
 
 export function PracticePage() {
   const { recordId } = useParams<{ recordId: string }>();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { records, store } = useWrongQuestions();
   const [selected, setSelected] = useState<OptionId | ''>('');
   const [feedback, setFeedback] = useState<string | null>(null);
   const [showMeta, setShowMeta] = useState(false);
+  const [selfTesting, setSelfTesting] = useState(false);
+  const autoRecheck = searchParams.get('recheck') === '1';
 
   const record = records.find((item) => item.id === recordId);
   const now = useNow();
@@ -180,6 +184,8 @@ export function PracticePage() {
 
   const isReview = record.status === 'waiting_review';
   const reviewIsDue = canStartReview(record, now);
+  const blindReview = isBlindReviewActive(record, now);
+  const hidePriorReviewInfo = blindReview || selfTesting;
   const lastAttempt = record.attempts[record.attempts.length - 1];
   const displayView = displayQuestionView(record, question, now);
   const lastView = lastAttempt ? attemptQuestionView(lastAttempt, question) : displayView;
@@ -238,7 +244,7 @@ export function PracticePage() {
             <span className="mx-1.5 text-ink/25">·</span>
             <span className="font-medium text-ink">{modeTitle}</span>
             {isReview && taskActive ? (
-              <span className="ml-2 text-[12px] text-ink/45">无提示</span>
+              <span className="ml-2 text-[12px] text-ink/45">盲测 · 无提示</span>
             ) : null}
           </p>
         </div>
@@ -304,7 +310,7 @@ export function PracticePage() {
             </div>
           </dl>
           <p className="border-t border-ink/10 pt-2 text-[12px] text-ink/50">
-            规则：相邻回测间隔 1、3、7 天，完成三次回测才标记已掌握；回测答错退回待复训并累计复发。
+            规则：相邻回测间隔 1、3、7、14、30 天（共 5 轮），全部通过进入阶段掌握；回测答错退回待复训并累计复发，回测作答期间不显示上次解析。
           </p>
         </div>
       ) : null}
@@ -332,8 +338,29 @@ export function PracticePage() {
         </div>
       ) : null}
 
-      {/* 纯净试卷区：只留题干与 4 个选项 */}
-      <section className="mt-8" aria-label="题目">
+      {mastered ? (
+        <MasteredSelfTest
+          key={record.id}
+          record={record}
+          question={question}
+          autoStart={autoRecheck}
+          onActiveChange={setSelfTesting}
+          onReopen={(variant) => {
+            const result = store.reopenMastered(record.id, variant);
+            if (!result.ok) {
+              return result.message ?? '重新加入待复训失败，请重试。';
+            }
+            setSelected('');
+            setFeedback(null);
+            return null;
+          }}
+        />
+      ) : null}
+
+      {/* 纯净试卷区：只留题干与 4 个选项（阶段掌握正在回炉盲测时收起旧题面） */}
+      {!selfTesting ? (
+        <>
+          <section className="mt-8" aria-label="题目">
         <MathText text={displayView.stem} className="block text-[18px] leading-9 text-ink" />
         {displayView.diagram ? <QuestionDiagram diagram={displayView.diagram} /> : null}
       </section>
@@ -445,11 +472,18 @@ export function PracticePage() {
               {canReroll ? ' · N 换变式' : ''}
               {canUnlockHintNow ? ' · H 解锁提示' : ''}
             </p>
+            {blindReview ? (
+              <p className="border-l-2 border-ink/30 bg-mist/50 py-2 pl-3 pr-3 text-[13px] leading-6 text-ink/65">
+                延迟回测中已自动隐藏上一次作答结果与分步解析，避免依赖短期记忆；提交本轮答案后立即恢复查看。
+              </p>
+            ) : null}
           </div>
         ) : null}
       </fieldset>
+        </>
+      ) : null}
 
-      {lastAttempt ? (
+      {lastAttempt && !hidePriorReviewInfo ? (
         <section className="mt-8 border-t-2 border-ink pt-4" aria-labelledby="attempt-result">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <h3 id="attempt-result" className="text-lg font-semibold leading-7 text-ink">
@@ -528,7 +562,9 @@ export function PracticePage() {
 
           {mastered ? (
             <div className="mt-4">
-              <Notice>这条错题已完成规定的 1、3、7 天回测，标记为已掌握。</Notice>
+              <Notice>
+                这条错题已完成 1、3、7、14、30 天长周期回测，进入「阶段掌握」。考前可随时在上方「阶段掌握题回炉抽查」中用新变式检验。
+              </Notice>
             </div>
           ) : null}
 
@@ -542,23 +578,6 @@ export function PracticePage() {
             />
           </div>
         </section>
-      ) : null}
-
-      {mastered ? (
-        <MasteredSelfTest
-          key={record.id}
-          record={record}
-          question={question}
-          onReopen={(variant) => {
-            const result = store.reopenMastered(record.id, variant);
-            if (!result.ok) {
-              return result.message ?? '重新加入待复训失败，请重试。';
-            }
-            setSelected('');
-            setFeedback(null);
-            return null;
-          }}
-        />
       ) : null}
 
       {record.status === 'needs_practice' && record.attempts.length > 0 ? (
@@ -611,7 +630,7 @@ export function PracticePage() {
         </section>
       ) : null}
 
-      {record.attempts.length > 0 ? (
+      {record.attempts.length > 0 && !hidePriorReviewInfo ? (
         <section className="mt-8 border-t border-ink/15 pt-4" aria-labelledby="solution-steps">
           <h3 id="solution-steps" className="font-kai text-[15px] leading-6 text-ink/70">
             {taskActive && lastAttempt ? '上一次作答的解析' : '分步解析'}
@@ -632,7 +651,7 @@ export function PracticePage() {
         </section>
       ) : null}
 
-      {record.attempts.length > 0 ? (
+      {record.attempts.length > 0 && !hidePriorReviewInfo ? (
         <details className="mt-8 border-t border-ink/15 pt-2">
           <summary className="flex min-h-[44px] cursor-pointer items-center justify-between text-[14px] text-ink/55 hover:text-ink">
             <span className="note-underline">查看历史尝试记录（{record.attempts.length} 次）</span>

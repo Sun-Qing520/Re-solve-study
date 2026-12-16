@@ -48,6 +48,20 @@ export function TodayPage() {
   const remainingTasks = tasks.slice(1);
   const stages = workflowStages(records, now);
   const demoCount = records.filter(isDemoRecord).length;
+  const masteredRecords = records.filter((record) => record.status === 'mastered');
+
+  function startMasteredRecheck() {
+    if (masteredRecords.length === 0) {
+      return;
+    }
+    // 优先挑选最早更新的阶段掌握题回炉（最久没碰的题最容易遗忘）
+    const oldest = [...masteredRecords].sort(
+      (a, b) => new Date(a.updatedAt).getTime() - new Date(b.updatedAt).getTime(),
+    )[0];
+    if (oldest) {
+      navigate(`/practice/${oldest.id}?recheck=1`);
+    }
+  }
 
   const nextUpcoming = due.upcoming[0];
   const nextUpcomingQuestion = nextUpcoming ? findQuestionById(nextUpcoming.templateId) : undefined;
@@ -63,14 +77,14 @@ export function TodayPage() {
   const isEmpty = records.length === 0;
 
   const lead = isEmpty
-    ? '点击「开始做题」进入纯净做题画面：答对自动记为已会并换下一题，答错一键记入错题本并开始 1·3·7 天变式回测。'
+    ? '点击「开始做题」进入纯净做题画面：答对自动记为已会并换下一题，答错一键记入错题本并开始 1·3·7·14·30 天长周期变式回测。'
     : actionableCount > 0
-      ? `现在先完成 ${actionableCount} 条到期回测。点下方主按钮直接开始，答对进入下一阶段，答错退回待复训。`
+      ? `现在先完成 ${actionableCount} 条到期回测。点下方主按钮直接开始，回测期间自动隐藏上次解析，答对进入下一阶段，答错退回待复训。`
       : pendingCount > 0
         ? `今天没有到期回测，还有 ${pendingCount} 条错题待定位或待复训。点下方主按钮即可继续。`
         : nextUpcoming
           ? `今天的任务已经清空。下一次回测在 ${formatDueTime(nextUpcoming.dueAt)}。`
-          : '今天的任务已经清空，所有回测都已按 1、3、7 天规则完成。';
+          : '今天的任务已经清空，所有回测都已按 1、3、7、14、30 天长周期完成。';
 
   function loadDemoDirectly() {
     const result = store.loadDemoRecords();
@@ -108,9 +122,9 @@ export function TodayPage() {
                   </span>
                 </li>
                 <li>
-                  <span className="font-medium text-ink">3. 按 1·3·7 天回测掌握</span>
+                  <span className="font-medium text-ink">3. 按 1·3·7·14·30 天回测巩固</span>
                   <span className="block text-[12px] leading-5 text-ink/50">
-                    之后每天打开「今日」，点最上面的主按钮即可。
+                    长周期五轮抽查通过进入「阶段掌握」，考前仍可随时回炉自测。
                   </span>
                 </li>
               </ol>
@@ -154,9 +168,9 @@ export function TodayPage() {
           )}
 
           <AsideBlock title="回测规则">
-            <p>相邻回测间隔依次为 1、3、7 天，这是当前产品规则。</p>
-            <p className="mt-1.5">回测答对进入下一阶段；答错退回「待复训」，阶段重置并累计一次复发。</p>
-            <p className="mt-1.5">当天复训通过只算「当次复训通过」，完成第 3 次回测才标记已掌握。</p>
+            <p>相邻回测间隔依次为 1、3、7、14、30 天（前 3 轮短期巩固，后 2 轮长周期抽查）。</p>
+            <p className="mt-1.5">回测期间自动隐藏上一次解析；答对进入下一阶段，答错退回「待复训」并累计复发。</p>
+            <p className="mt-1.5">全部 5 轮通过后进入「阶段掌握」，考前可随时抽新变式回炉检验。</p>
           </AsideBlock>
 
           <AsideBlock title="题库（演示数据）">
@@ -324,9 +338,15 @@ export function TodayPage() {
                 <p className="mt-1.5 text-[15px] leading-7 text-ink/70">
                   {nextUpcoming && nextUpcomingQuestion
                     ? `下一次回测：${nextUpcomingQuestion.id} ${nextUpcomingQuestion.title}，安排在 ${formatDueTime(nextUpcoming.dueAt)}。`
-                    : '所有错题都已完成 1、3、7 天回测。你可以继续做新题摸底或去题模型库试练变式。'}
+                    : '所有错题都已完成 1、3、7、14、30 天长周期回测。你可以继续做新题摸底或抽取阶段掌握题回炉。'}
                 </p>
-                <div className="mt-4 flex flex-wrap gap-2">
+                <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
+                  <Link
+                    to="/bank"
+                    className="inline-flex min-h-[44px] items-center justify-center border border-ink/30 bg-paper px-4 text-[15px] font-medium text-ink hover:border-ink hover:bg-mist"
+                  >
+                    浏览题模型库
+                  </Link>
                   <button
                     type="button"
                     onClick={() => setIntroOpen(true)}
@@ -334,16 +354,47 @@ export function TodayPage() {
                   >
                     开始做题 →
                   </button>
-                  <Link
-                    to="/bank"
-                    className="inline-flex min-h-[44px] items-center justify-center border border-ink/30 bg-paper px-4 text-[15px] font-medium text-ink hover:border-ink hover:bg-mist"
-                  >
-                    浏览题模型库
-                  </Link>
                 </div>
               </div>
             )}
           </section>
+
+          {masteredRecords.length > 0 ? (
+            <section
+              className="mt-6 border border-ink/30 bg-mist/40 p-5"
+              aria-labelledby="recheck-mastered-heading"
+            >
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="font-kai text-[13px] text-ink/55">考前防遗忘 · 长期留存抽查</p>
+                  <h3
+                    id="recheck-mastered-heading"
+                    className="mt-0.5 text-[17px] font-semibold text-ink"
+                  >
+                    阶段掌握题回炉（共 {masteredRecords.length} 题）
+                  </h3>
+                  <p className="mt-1 text-[14px] leading-6 text-ink/65">
+                    优先抽取最久未复习的一道阶段掌握题生成新变式盲测；若答错可一键重新加入待复训。
+                  </p>
+                </div>
+                <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                  <Link
+                    to="/wrong?filter=mastered"
+                    className="inline-flex min-h-[44px] items-center justify-center border border-ink/25 bg-paper px-3.5 text-[14px] text-ink/75 hover:border-ink hover:text-ink"
+                  >
+                    查看全部
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={startMasteredRecheck}
+                    className="inline-flex min-h-[44px] items-center justify-center border border-ink bg-ink px-4 text-[14px] font-medium text-paper hover:bg-ink/80"
+                  >
+                    抽一题回炉 →
+                  </button>
+                </div>
+              </div>
+            </section>
+          ) : null}
 
           {remainingTasks.length > 0 ? (
             <section className="mt-8" aria-labelledby="today-tasks">
