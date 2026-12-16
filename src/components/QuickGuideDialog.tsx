@@ -43,7 +43,7 @@ export function QuickGuideDialog({ open, onClose }: QuickGuideDialogProps) {
       open={open}
       wide
       title="15 秒看懂怎么用"
-      subtitle="「再解（Re-solve）」不是错题收藏夹，而是按步骤把做错过的题真正练会的闭环工作台"
+      subtitle="「再解 Re-solve」不是错题收藏夹，而是按步骤把做错过的题真正练会的闭环工作台"
       onClose={onClose}
       footer={
         <>

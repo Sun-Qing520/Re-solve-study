@@ -118,7 +118,7 @@ export function parseBackupJson(raw: string): BackupParseResult {
   }
 
   if (parsed.app !== BACKUP_APP_ID) {
-    return { ok: false, error: '该文件不是「再解（Re-solve）」导出的备份文件。' };
+    return { ok: false, error: '该文件不是「再解 Re-solve」导出的备份文件。' };
   }
 
   if (parsed.formatVersion !== BACKUP_FORMAT_VERSION) {

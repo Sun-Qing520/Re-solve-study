@@ -1,4 +1,4 @@
-# 再解（Re-solve）
+# 再解 Re-solve
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-000000.svg)](LICENSE)
 [![CI](https://github.com/Sun-Qing520/Re-solve-study/actions/workflows/ci.yml/badge.svg)](https://github.com/Sun-Qing520/Re-solve-study/actions/workflows/ci.yml)
