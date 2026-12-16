@@ -1,8 +1,9 @@
 import type { ErrorType, OptionId, QuestionTemplate } from '../types/question';
 
 /**
- * 错因建议采用「学生自评 + 基于典型误选的规则建议」，不是自动诊断：
- * 规则覆盖全部 24 道种子题模型的典型误选检查点，最终错因仍由学生自己确认。
+ * 错因建议采用「学生自评 + 基于误选机制的规则建议」，不是自动诊断：
+ * 规则覆盖全部 30 道种子题模型（T01—T30）的典型误选检查点，其中 T25—T30 六道高考常考图片题
+ * 覆盖全部三个误选项（B/C/D）的专项读图检查点，最终错因仍由学生自己确认。
  */
 export interface DiagnosisRule {
   readonly questionId: string;
@@ -188,11 +189,39 @@ export const DIAGNOSIS_RULES: readonly DiagnosisRule[] = [
       '建议检查 $v\\text{-}t$ 图像中时间轴下方面积的物理意义：速度为负代表反向运动，图线在 $t$ 轴下方围成的面积对应负位移，因此总位移要用上、下面积之差 $S_1-S_2$，路程才用两者之和 $S_1+S_2$。',
   },
   {
+    questionId: 'T25',
+    wrongOptionId: 'C',
+    errorType: 'concept_confusion',
+    suggestion:
+      '建议核对位移与路程在 $v\\text{-}t$ 图像上的区别：你算对了净位移 $S_1-S_2$，但路程是运动轨迹总长度，反向阶段 $t$ 轴下方的面积 $S_2$ 也要加进来，不能直接把位移大小当路程。',
+  },
+  {
+    questionId: 'T25',
+    wrongOptionId: 'D',
+    errorType: 'direction_sign',
+    suggestion:
+      '建议检查后半段反向运动对总位移的抵消：$t$ 轴上方三角形面积 $S_1$ 只是前 $4\\,\\mathrm{s}$ 的正向位移，第 $4\\sim6\\,\\mathrm{s}$ 质点反向运动，求 $0\\sim6\\,\\mathrm{s}$ 总位移必须减去下方面积 $S_2$。',
+  },
+  {
     questionId: 'T26',
     wrongOptionId: 'B',
     errorType: 'concept_confusion',
     suggestion:
       '建议检查滑动变阻器两端电压的分析路径：当 $R_2$ 增大且电流 $I$ 减小时，不能只看 $U_2=IR_2$ 中电流减小就断言电压减小；应把 $R_1$ 与电源内阻 $r$ 合并看待，用 $U_V=E-I(R_1+r)$ 直接判断。',
+  },
+  {
+    questionId: 'T26',
+    wrongOptionId: 'C',
+    errorType: 'law_condition',
+    suggestion:
+      '建议重新核对串联电路总电阻与电流的关系：定值电阻 $R_1$ 与变阻器 $R_2$ 串联，当 $R_2$ 增大时总电阻 $R_1+R_2+r$ 必然增大，由 $I=E/(R_1+R_2+r)$ 可知干路电流表 A 示数应减小而非增大。',
+  },
+  {
+    questionId: 'T26',
+    wrongOptionId: 'D',
+    errorType: 'concept_confusion',
+    suggestion:
+      '建议核对题干与电路图中滑片移动导致的阻值变化方向：本题给定 $R_2$ 接入阻值增大，你的结论恰好与 $R_2$ 减小的情况相反，请按「局部电阻 → 总电阻 → 总电流 → 电压」重新推演。',
   },
   {
     questionId: 'T27',
@@ -202,11 +231,39 @@ export const DIAGNOSIS_RULES: readonly DiagnosisRule[] = [
       '建议重新画出粒子在磁场中的圆心与直角三角形：轨道半径 $R$ 是斜边，磁场宽度 $d$ 是圆心角 $\\theta$ 的对边，因此 $\\sin\\theta=\\frac{d}{R}$ 即 $R=\\frac{d}{\\sin\\theta}$，不要把正弦关系写反成 $R=d\\sin\\theta$。',
   },
   {
+    questionId: 'T27',
+    wrongOptionId: 'C',
+    errorType: 'force_analysis',
+    suggestion:
+      '建议检查轨道圆心与出射点的几何位置：只有当粒子恰好与右边界相切（偏转 $90^\\circ$）时轨道半径才等于磁场宽度 $d$；本题偏转角为 $30^\\circ$，由 $d=R\\sin30^\\circ$ 可知半径大于 $d$。',
+  },
+  {
+    questionId: 'T27',
+    wrongOptionId: 'D',
+    errorType: 'calculation',
+    suggestion:
+      '建议核对特殊角三角函数值代入：速度偏转角等于轨迹圆心角 $\\theta=30^\\circ$，由 $\\sin30^\\circ=\\frac{1}{2}=\\frac{d}{R}$ 可直接得 $R=2d$，检查是否代错了三角函数倍数。',
+  },
+  {
     questionId: 'T28',
     wrongOptionId: 'B',
     errorType: 'direction_sign',
     suggestion:
       '建议检查热力学第一定律 $\\Delta U=Q+W$ 中做功 $W$ 的正负规定：$p\\text{-}V$ 图像中等压膨胀是气体对外做功，代入公式时 $W=-p_0\\Delta V$ 必须取负号，所以吸收的热量 $Q=\\Delta U-W=\\Delta U+p_0\\Delta V$。',
+  },
+  {
+    questionId: 'T28',
+    wrongOptionId: 'C',
+    errorType: 'process_omission',
+    suggestion:
+      '建议检查是否只算了图线下面积对应的对外做功 $p_0\\Delta V$：等压膨胀过程中气体既要对外做功又要升高温度增加内能，吸收的热量 $Q$ 必须同时补足 $\\Delta U$ 与对外做功两部分。',
+  },
+  {
+    questionId: 'T28',
+    wrongOptionId: 'D',
+    errorType: 'process_omission',
+    suggestion:
+      '建议检查 $p\\text{-}V$ 图像中 $A\\to B$ 段的体积变化：只有等容过程才满足 $Q=\\Delta U$；本题 $A\\to B$ 为等压膨胀，气体推动外界做了功 $p_0\\Delta V$，不能遗漏做功项。',
   },
   {
     questionId: 'T29',
@@ -216,11 +273,39 @@ export const DIAGNOSIS_RULES: readonly DiagnosisRule[] = [
       '建议用「上下坡法」重新核对质点振动方向：顺着波的传播方向看，处于「下坡」段的质点此时应向上振动，处于「上坡」段的质点此时向下振动，不要把方向记反。',
   },
   {
+    questionId: 'T29',
+    wrongOptionId: 'C',
+    errorType: 'concept_confusion',
+    suggestion:
+      '建议核对简谐运动半个周期内的质点路程：质点每经过一个完整周期 $T$ 通过的路程为 $4A$，经过半个周期 $T/2$ 无论从何处出发路程恒为 $2A$，不是 $1A$。',
+  },
+  {
+    questionId: 'T29',
+    wrongOptionId: 'D',
+    errorType: 'concept_confusion',
+    suggestion:
+      '建议区分「波形向前传播的距离」与「质点上下振动的路程」：机械波传播时质点不随波迁移，$v\\Delta t$ 是波前进的距离，而质点路程应按周期数乘以 $4A$（半周期为 $2A$）计算。',
+  },
+  {
     questionId: 'T30',
     wrongOptionId: 'B',
     errorType: 'calculation',
     suggestion:
       '建议检查不过原点的直线斜率求法：$E_{km}\\text{-}\\nu$ 图像横截距为截止频率 $\\nu_0$，斜率必须用 $h=\\frac{E_{k1}-0}{\\nu_1-\\nu_0}$ 计算，不能直接拿纵坐标除以横坐标 $E_{k1}/\\nu_1$。',
+  },
+  {
+    questionId: 'T30',
+    wrongOptionId: 'C',
+    errorType: 'concept_confusion',
+    suggestion:
+      '建议核对逸出功与入射光子能量的区别：你算对了斜率 $h$，但 $h\\nu_1$ 是频率为 $\\nu_1$ 的入射光子总能量，金属逸出功只由截止频率决定，应为 $W_0=h\\nu_0$。',
+  },
+  {
+    questionId: 'T30',
+    wrongOptionId: 'D',
+    errorType: 'concept_confusion',
+    suggestion:
+      '建议核对图像纵坐标 $E_{k1}$ 与纵轴负截距 $-W_0$ 的区别：$E_{k1}$ 是光电子获得的最大初动能，逸出功 $W_0$ 等于图线反向延长线与纵轴交点的绝对值 $h\\nu_0$。',
   },
 ];
 
@@ -241,12 +326,15 @@ export function suggestDiagnosis(
     (item) => item.questionId === question.id && item.wrongOptionId === wrongOptionId,
   );
   if (rule) {
+    const isTypical = wrongOptionId === question.typicalWrongOptionId;
     return {
       errorType: rule.errorType,
       suggestion: rule.suggestion,
-      basis: `规则建议：本题记录典型误选为 ${question.typicalWrongOptionId}。`,
+      basis: isTypical
+        ? `规则建议：本题记录典型误选为 ${question.typicalWrongOptionId}。`
+        : `规则建议：针对所选 ${wrongOptionId} 项的专项检查点（本题典型误选为 ${question.typicalWrongOptionId}）。`,
       isFromRule: true,
-      isTypicalWrongOption: wrongOptionId === question.typicalWrongOptionId,
+      isTypicalWrongOption: isTypical,
     };
   }
 
