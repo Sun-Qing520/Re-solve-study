@@ -211,8 +211,8 @@ export function workflowStages(
     {
       step: 3,
       status: 'waiting_review',
-      label: '1·3·7天回测',
-      shortHint: due.actionable.length > 0 ? `${due.actionable.length} 条已到期` : '按期检验',
+      label: '长周期回测',
+      shortHint: due.actionable.length > 0 ? `${due.actionable.length} 条已到期` : '1·3·7·14·30 天',
       count: counts.waiting_review,
       to: '/wrong?filter=waiting_review',
       urgent: due.actionable.length > 0,
@@ -220,8 +220,8 @@ export function workflowStages(
     {
       step: 4,
       status: 'mastered',
-      label: '确认掌握',
-      shortHint: '可随时自测',
+      label: '阶段掌握',
+      shortHint: '考前可回炉',
       count: counts.mastered,
       to: '/wrong?filter=mastered',
       urgent: false,

@@ -380,16 +380,22 @@ describe('历史变式去重与答错换新变式', () => {
       seen.add(rerollSignature);
       record = recordAttempt(rerolled, correctOf(rerolled), rerollAt);
 
-      // 之后三次回测全部答对，每一轮都必须是没做过的新变式。
+      // 之后前 3 轮回测全部答对（共 6 轮不重复变式），继续完成长周期 2 轮进入阶段掌握。
       for (let stage = 0; stage < 3; stage += 1) {
         const due = dueDate(record);
         expect(due.getTime()).toBeGreaterThan(NOW.getTime());
         record = lock(record, due);
         record = recordReviewAttempt(record, correctOf(record), due);
       }
-      expect(record.status).toBe('mastered');
       expect(seen.size).toBe(6);
       expect(record.attempts).toHaveLength(6);
+      for (let stage = 3; stage < 5; stage += 1) {
+        const due = dueDate(record);
+        record = ensureTaskVariant(record, base, due);
+        record = recordReviewAttempt(record, correctOf(record), due);
+      }
+      expect(record.status).toBe('mastered');
+      expect(record.attempts).toHaveLength(8);
     },
   );
 

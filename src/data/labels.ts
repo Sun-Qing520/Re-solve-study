@@ -5,14 +5,14 @@ export const WRONG_QUESTION_STATUS_LABELS: Record<WrongQuestionStatus, string> =
   needs_diagnosis: '待定位',
   needs_practice: '待复训',
   waiting_review: '待回测',
-  mastered: '已掌握',
+  mastered: '阶段掌握',
 };
 
 export const WRONG_QUESTION_STATUS_DESCRIPTIONS: Record<WrongQuestionStatus, string> = {
   needs_diagnosis: '已记录错题，还没完成错因自评。',
   needs_practice: '错因已定位，等待完成本轮复训练习。',
-  waiting_review: '当次复训通过，等待后续回测。',
-  mastered: '完成全部延迟回测，视为已掌握。',
+  waiting_review: '当次复训通过，等待后续长周期回测。',
+  mastered: '已完成 1、3、7、14、30 天长周期回测，进入阶段掌握（考前仍建议回炉抽查）。',
 };
 
 export const ERROR_TYPE_LABELS: Record<ErrorType, string> = {

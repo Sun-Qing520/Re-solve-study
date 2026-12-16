@@ -4,6 +4,7 @@ import {
   addDays,
   bucketByDue,
   canStartReview,
+  isBlindReviewActive,
   isReviewDue,
   REVIEW_INTERVAL_DAYS,
   reviewDueAt,
@@ -39,8 +40,8 @@ function record(overrides: Partial<WrongQuestion>): WrongQuestion {
 }
 
 describe('回测间隔', () => {
-  it('相邻回测间隔依次为 1、3、7 天', () => {
-    expect([...REVIEW_INTERVAL_DAYS]).toEqual([1, 3, 7]);
+  it('相邻回测间隔依次为 1、3、7、14、30 天', () => {
+    expect([...REVIEW_INTERVAL_DAYS]).toEqual([1, 3, 7, 14, 30]);
   });
 
   it('第 0 阶段回测排在通过时间 24 小时后', () => {
@@ -55,8 +56,13 @@ describe('回测间隔', () => {
     expect(reviewDueAt(2, BASE)).toBe(at(168).toISOString());
   });
 
+  it('第 3 与第 4 阶段长周期抽查分别排在 14 天和 30 天后', () => {
+    expect(reviewDueAt(3, BASE)).toBe(at(14 * 24).toISOString());
+    expect(reviewDueAt(4, BASE)).toBe(at(30 * 24).toISOString());
+  });
+
   it('未知阶段不生成回测时间', () => {
-    expect(() => reviewDueAt(3, BASE)).toThrow('未知回测阶段');
+    expect(() => reviewDueAt(5, BASE)).toThrow('未知回测阶段');
   });
 
   it('加天数按整日毫秒推进', () => {
@@ -96,11 +102,14 @@ describe('canStartReview', () => {
     expect(canStartReview(record({ dueAt: at(12).toISOString() }), BASE)).toBe(false);
   });
 
-  it('待复训与已掌握记录都不能进入回测', () => {
+  it('待复训与阶段掌握记录都不能进入回测，盲测防剧透仅在到期回测进行中生效', () => {
     expect(canStartReview(record({ status: 'needs_practice', dueAt: at(-1).toISOString() }), BASE)).toBe(
       false,
     );
     expect(canStartReview(record({ status: 'mastered', dueAt: null }), BASE)).toBe(false);
+    expect(isBlindReviewActive(record({ dueAt: at(-1).toISOString() }), BASE)).toBe(true);
+    expect(isBlindReviewActive(record({ dueAt: at(12).toISOString() }), BASE)).toBe(false);
+    expect(isBlindReviewActive(record({ status: 'needs_practice', dueAt: null }), BASE)).toBe(false);
   });
 });
 
@@ -149,20 +158,26 @@ describe('bucketByDue', () => {
 });
 
 describe('回测文案', () => {
-  it('阶段标签说明第几次回测与间隔', () => {
+  it('阶段标签说明第几次回测或长周期抽查与间隔', () => {
     expect(reviewStageLabel(0)).toBe('第 1 次回测（复训通过后 1 天）');
     expect(reviewStageLabel(1)).toBe('第 2 次回测（上一次通过后 3 天）');
     expect(reviewStageLabel(2)).toBe('第 3 次回测（上一次通过后 7 天）');
+    expect(reviewStageLabel(3)).toBe('第 4 次长周期抽查（上一次通过后 14 天）');
+    expect(reviewStageLabel(4)).toBe('第 5 次长周期抽查（上一次通过后 30 天）');
   });
 
-  it('前两次回测通过只说明下一次间隔，不宣称掌握', () => {
+  it('前四次回测通过只说明下一次间隔，不宣称阶段掌握', () => {
     expect(reviewPassedMessage(0)).toBe('第 1 次回测通过，第 2 次回测安排在 3 天后。');
     expect(reviewPassedMessage(1)).toBe('第 2 次回测通过，第 3 次回测安排在 7 天后。');
-    expect(reviewPassedMessage(0)).not.toContain('已掌握');
+    expect(reviewPassedMessage(2)).toBe('第 3 次回测通过，第 4 次长周期抽查安排在 14 天后。');
+    expect(reviewPassedMessage(3)).toBe('第 4 次回测通过，第 5 次长周期抽查安排在 30 天后。');
+    expect(reviewPassedMessage(0)).not.toContain('阶段掌握');
   });
 
-  it('最后一次回测通过才确认掌握', () => {
-    expect(reviewPassedMessage(2)).toBe('第 3 次回测通过，这条错题已完成 1、3、7 天回测，标记为已掌握。');
+  it('第五次长周期抽查通过才进入阶段掌握', () => {
+    expect(reviewPassedMessage(4)).toBe(
+      '第 5 次回测通过，这条错题已完成 1、3、7、14、30 天长周期回测，进入「阶段掌握」（考前仍可随时回炉抽查）。',
+    );
   });
 
   it('回测答错说明退回待复训与复发次数', () => {

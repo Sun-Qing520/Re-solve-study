@@ -267,8 +267,14 @@ function waitingRecord(): WrongQuestion {
   return recordAttempt(readyForPractice(), 'B', PASS, idFactory);
 }
 
-/** 三次回测的到期时刻：复训通过后 1、3、7 天。 */
-const REVIEW_TIMES = [dayAfter(PASS, 1), dayAfter(PASS, 4), dayAfter(PASS, 11)];
+/** 五次回测的到期时刻：复训通过后 1、3、7、14、30 天（累计 1、4、11、25、55 天）。 */
+const REVIEW_TIMES = [
+  dayAfter(PASS, 1),
+  dayAfter(PASS, 4),
+  dayAfter(PASS, 11),
+  dayAfter(PASS, 25),
+  dayAfter(PASS, 55),
+];
 
 /** 造出一条正处在第 stage 次回测当口的记录，REVIEW_TIMES[stage] 恰好是它的到期时刻。 */
 function dueAtStage(stage: number): WrongQuestion {
@@ -317,27 +323,37 @@ describe('回测调度', () => {
     expect(record.dueAt).toBe(dayAfter(PASS, 11).toISOString());
   });
 
-  it('第三次回测答对进入已掌握并清空回测时间', () => {
-    const record = recordReviewAttempt(dueAtStage(2), 'B', dayAfter(PASS, 11), idFactory);
-    expect(record.status).toBe('mastered');
-    expect(record.dueAt).toBeNull();
-    expect(record.recurrenceCount).toBe(0);
+  it('第三次回测答对进入第 4 阶段（14 天后），第五次答对才进入阶段掌握并清空回测时间', () => {
+    const third = recordReviewAttempt(dueAtStage(2), 'B', dayAfter(PASS, 11), idFactory);
+    expect(third.status).toBe('waiting_review');
+    expect(third.reviewStage).toBe(3);
+    expect(third.dueAt).toBe(dayAfter(PASS, 25).toISOString());
+
+    const fourth = recordReviewAttempt(third, 'B', dayAfter(PASS, 25), idFactory);
+    expect(fourth.status).toBe('waiting_review');
+    expect(fourth.reviewStage).toBe(4);
+    expect(fourth.dueAt).toBe(dayAfter(PASS, 55).toISOString());
+
+    const fifth = recordReviewAttempt(fourth, 'B', dayAfter(PASS, 55), idFactory);
+    expect(fifth.status).toBe('mastered');
+    expect(fifth.dueAt).toBeNull();
+    expect(fifth.recurrenceCount).toBe(0);
   });
 
-  it('三次回测全部通过后按顺序保留复训与回测尝试', () => {
-    const first = recordReviewAttempt(dueAtStage(0), 'B', dayAfter(PASS, 1), idFactory);
-    const second = recordReviewAttempt(first, 'B', dayAfter(PASS, 4), idFactory);
-    const third = recordReviewAttempt(second, 'B', dayAfter(PASS, 11), idFactory);
-    expect(third.attempts.map((attempt) => attempt.kind)).toEqual([
+  it('五次回测全部通过后按顺序保留复训与回测尝试', () => {
+    const fifth = recordReviewAttempt(dueAtStage(4), 'B', dayAfter(PASS, 55), idFactory);
+    expect(fifth.attempts.map((attempt) => attempt.kind)).toEqual([
       'practice',
       'review',
       'review',
       'review',
+      'review',
+      'review',
     ]);
-    expect(third.attempts.every((attempt) => attempt.isCorrect)).toBe(true);
+    expect(fifth.attempts.every((attempt) => attempt.isCorrect)).toBe(true);
   });
 
-  it.each([0, 1, 2])('第 %i 阶段回测答错退回待复训并累计复发', (stage) => {
+  it.each([0, 1, 2, 3, 4])('第 %i 阶段回测答错退回待复训并累计复发', (stage) => {
     const before = dueAtStage(stage);
     const record = recordReviewAttempt(before, 'A', REVIEW_TIMES[stage], idFactory);
     expect(record.status).toBe('needs_practice');
@@ -377,11 +393,9 @@ describe('回测调度', () => {
     expect(() => recordReviewAttempt(newRecord(), 'B', PASS, idFactory)).toThrow('待回测');
   });
 
-  it('已掌握记录不再接受回测', () => {
-    const first = recordReviewAttempt(dueAtStage(0), 'B', dayAfter(PASS, 1), idFactory);
-    const second = recordReviewAttempt(first, 'B', dayAfter(PASS, 4), idFactory);
-    const third = recordReviewAttempt(second, 'B', dayAfter(PASS, 11), idFactory);
-    expect(() => recordReviewAttempt(third, 'B', dayAfter(PASS, 12), idFactory)).toThrow('待回测');
+  it('阶段掌握记录不再接受回测', () => {
+    const fifth = recordReviewAttempt(dueAtStage(4), 'B', dayAfter(PASS, 55), idFactory);
+    expect(() => recordReviewAttempt(fifth, 'B', dayAfter(PASS, 56), idFactory)).toThrow('待回测');
   });
 
   it('待回测期间不能解锁提示', () => {
@@ -526,10 +540,11 @@ describe('已掌握记录自测答错后重新加入待复训（reopenMasteredRe
   const T01 = question('T01');
 
   function masteredRecord(): WrongQuestion {
-    const practiced = recordAttempt(readyForPractice(T01), T01.correctOptionId, PASS, idFactory, T01);
-    const first = recordReviewAttempt(practiced, T01.correctOptionId, dayAfter(PASS, 1), idFactory, T01);
-    const second = recordReviewAttempt(first, T01.correctOptionId, dayAfter(PASS, 4), idFactory, T01);
-    return recordReviewAttempt(second, T01.correctOptionId, dayAfter(PASS, 11), idFactory, T01);
+    let record = recordAttempt(readyForPractice(T01), T01.correctOptionId, PASS, idFactory, T01);
+    for (const reviewAt of REVIEW_TIMES) {
+      record = recordReviewAttempt(record, T01.correctOptionId, reviewAt, idFactory, T01);
+    }
+    return record;
   }
 
   it('从已掌握转回待复训，锁定新变式快照并保留全部历史尝试与复发次数', () => {

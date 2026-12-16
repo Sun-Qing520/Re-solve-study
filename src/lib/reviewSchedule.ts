@@ -1,10 +1,11 @@
 import type { WrongQuestion } from '../types/wrongQuestion';
 
 /**
- * 延迟回测调度规则：相邻回测间隔依次为 1、3、7 天。
+ * 延迟回测调度规则：相邻回测间隔依次为 1、3、7、14、30 天（共 5 轮，约 55 天长周期巩固）。
+ * 前 3 轮为短期巩固（1、3、7 天），后 2 轮为长周期抽查（14、30 天），全部通过后进入「阶段掌握」。
  * 所有涉及“现在”的判定都由调用方传入 now，纯函数内部不读取系统时间。
  */
-export const REVIEW_INTERVAL_DAYS = [1, 3, 7] as const;
+export const REVIEW_INTERVAL_DAYS = [1, 3, 7, 14, 30] as const;
 
 const DAY_MS = 86_400_000;
 
@@ -37,6 +38,14 @@ export function isReviewDue(record: WrongQuestion, now: Date): boolean {
 
 export function canStartReview(record: WrongQuestion, now: Date): boolean {
   return record.status === 'waiting_review' && isReviewDue(record, now);
+}
+
+/**
+ * 延迟回测进行中（到期且尚未提交本轮答案）时必须开启盲测防剧透：
+ * 隐藏上一次作答结果与分步解析，避免学生依赖短期记忆直接套用上次解析。
+ */
+export function isBlindReviewActive(record: WrongQuestion, now: Date): boolean {
+  return canStartReview(record, now);
 }
 
 function isSameCalendarDay(time: number, now: Date): boolean {
@@ -95,16 +104,18 @@ export function bucketByDue(records: readonly WrongQuestion[], now: Date): DueBu
 export function reviewStageLabel(stage: number): string {
   const interval: number | undefined = REVIEW_INTERVAL_DAYS[stage];
   const days = interval ?? 0;
-  return `第 ${stage + 1} 次回测（${stage === 0 ? '复训通过后' : '上一次通过后'} ${days} 天）`;
+  const kindLabel = stage >= 3 ? '长周期抽查' : '回测';
+  return `第 ${stage + 1} 次${kindLabel}（${stage === 0 ? '复训通过后' : '上一次通过后'} ${days} 天）`;
 }
 
-/** 回测通过后的说明：完成全部三次回测才称为已掌握。 */
+/** 回测通过后的说明：完成全部 5 轮（1、3、7、14、30 天）回测才进入阶段掌握。 */
 export function reviewPassedMessage(stage: number): string {
   const nextInterval: number | undefined = REVIEW_INTERVAL_DAYS[stage + 1];
   if (nextInterval === undefined) {
-    return `第 ${stage + 1} 次回测通过，这条错题已完成 1、3、7 天回测，标记为已掌握。`;
+    return `第 ${stage + 1} 次回测通过，这条错题已完成 1、3、7、14、30 天长周期回测，进入「阶段掌握」（考前仍可随时回炉抽查）。`;
   }
-  return `第 ${stage + 1} 次回测通过，第 ${stage + 2} 次回测安排在 ${nextInterval} 天后。`;
+  const nextKind = stage + 1 >= 3 ? '长周期抽查' : '回测';
+  return `第 ${stage + 1} 次回测通过，第 ${stage + 2} 次${nextKind}安排在 ${nextInterval} 天后。`;
 }
 
 export function reviewFailedMessage(recurrenceCount: number): string {

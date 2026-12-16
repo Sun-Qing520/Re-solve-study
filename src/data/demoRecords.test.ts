@@ -102,10 +102,10 @@ describe('演示数据：覆盖的场景', () => {
     expect(recurrence.attempts.map((attempt) => attempt.isCorrect)).toEqual([true, true, false]);
   });
 
-  it('包含一条 reviewStage 2 且已到期的记录，答对即进入已掌握', () => {
+  it('包含一条 reviewStage 4 且已到期的记录，答对即进入阶段掌握', () => {
     const finalStage = statusOf('T08');
     expect(finalStage.status).toBe('waiting_review');
-    expect(finalStage.reviewStage).toBe(2);
+    expect(finalStage.reviewStage).toBe(4);
     expect(canStartReview(finalStage, NOW)).toBe(true);
     const question = findQuestionById(finalStage.templateId);
     const afterPass = recordReviewAttempt(finalStage, question?.correctOptionId ?? 'A', NOW);
@@ -114,11 +114,13 @@ describe('演示数据：覆盖的场景', () => {
     expect(afterPass.attempts.length).toBe(finalStage.attempts.length + 1);
   });
 
-  it('已掌握记录走完了原题复训与三次延迟回测', () => {
+  it('阶段掌握记录走完了原题复训与五次长周期回测', () => {
     const mastered = statusOf('T12');
     expect(mastered.status).toBe('mastered');
     expect(mastered.attempts.map((attempt) => attempt.kind)).toEqual([
       'practice',
+      'review',
+      'review',
       'review',
       'review',
       'review',
@@ -130,8 +132,8 @@ describe('演示数据：覆盖的场景', () => {
     expect(summarizeAttemptKinds(records)).toEqual({
       practiceTotal: 7,
       practiceCorrect: 6,
-      reviewTotal: 8,
-      reviewCorrect: 7,
+      reviewTotal: 12,
+      reviewCorrect: 11,
       recurrenceTotal: 1,
     });
   });

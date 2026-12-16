@@ -201,15 +201,19 @@ describe('wrongQuestionStore 回测提交', () => {
     });
   });
 
-  it('三次回测全部答对后进入已掌握并清空回测时间', () => {
+  it('五次回测全部答对后进入阶段掌握并清空回测时间', () => {
     const { store, id } = waitingForReview();
     const secondDue = new Date(FIRST_DUE.getTime() + 3 * DAY_MS);
     const thirdDue = new Date(secondDue.getTime() + 7 * DAY_MS);
+    const fourthDue = new Date(thirdDue.getTime() + 14 * DAY_MS);
+    const fifthDue = new Date(fourthDue.getTime() + 30 * DAY_MS);
     expect(store.submitReview(id, 'B', FIRST_DUE).ok).toBe(true);
     expect(store.submitReview(id, 'B', secondDue).ok).toBe(true);
     expect(store.submitReview(id, 'B', thirdDue).ok).toBe(true);
+    expect(store.submitReview(id, 'B', fourthDue).ok).toBe(true);
+    expect(store.submitReview(id, 'B', fifthDue).ok).toBe(true);
     expect(store.findById(id)).toMatchObject({ status: 'mastered', dueAt: null });
-    expect(store.submitReview(id, 'B', new Date(thirdDue.getTime() + DAY_MS)).message).toContain(
+    expect(store.submitReview(id, 'B', new Date(fifthDue.getTime() + DAY_MS)).message).toContain(
       '不能提交回测答案',
     );
   });
@@ -542,7 +546,7 @@ describe('wrongQuestionStore 已掌握记录重新加入待复训', () => {
     expect(store.submitAttempt(id, practiceSnap.correctOptionId, LATER).ok).toBe(true);
 
     let cursor = LATER;
-    for (const days of [1, 3, 7]) {
+    for (const days of [1, 3, 7, 14, 30]) {
       cursor = new Date(cursor.getTime() + days * 86_400_000);
       store.ensureVariant(id, cursor);
       const snap = store.findById(id)?.activeVariant;
