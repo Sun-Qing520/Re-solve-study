@@ -35,6 +35,8 @@ export type HintKind = (typeof HINT_KINDS)[number];
 
 export type HintLevel = 1 | 2 | 3;
 
+import type { QuestionDiagram } from './diagram';
+
 export interface QuestionOption {
   readonly id: OptionId;
   readonly text: string;
@@ -52,6 +54,8 @@ export interface QuestionTemplate {
   readonly knowledgePoint: string;
   readonly title: string;
   readonly stem: string;
+  /** 题目配图规格（可选）；图片题用于矢量图像/电路/轨迹渲染。 */
+  readonly diagram?: QuestionDiagram;
   readonly options: readonly QuestionOption[];
   readonly correctOptionId: OptionId;
   readonly typicalWrongOptionId: OptionId;

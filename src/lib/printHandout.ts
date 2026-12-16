@@ -1,5 +1,6 @@
 import { ERROR_TYPE_LABELS, WRONG_QUESTION_STATUS_LABELS } from '../data/labels';
 import { findQuestionById } from '../data/questions';
+import type { QuestionDiagram } from '../types/diagram';
 import type { OptionId, PhysicsModule, QuestionOption } from '../types/question';
 import type { WrongQuestion } from '../types/wrongQuestion';
 import { isTaskActive } from './variantFlow';
@@ -21,6 +22,7 @@ export interface PrintHandoutItem {
   readonly isVariant: boolean;
   readonly variantSeed: number | null;
   readonly stem: string;
+  readonly diagram?: QuestionDiagram;
   readonly options: readonly QuestionOption[];
   readonly correctOptionId: OptionId;
   readonly typicalErrorNote: string;
@@ -66,6 +68,7 @@ export function buildPrintHandoutItems(
       isVariant: snapshot !== undefined,
       variantSeed: snapshot?.seed ?? null,
       stem: view.stem,
+      ...(view.diagram ? { diagram: view.diagram } : {}),
       options: view.options,
       correctOptionId: view.correctOptionId,
       typicalErrorNote: view.typicalErrorNote,

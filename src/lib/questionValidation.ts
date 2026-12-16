@@ -1,4 +1,5 @@
 import { findMathIssues } from './latex';
+import { isQuestionDiagram } from '../types/diagram';
 import {
   ERROR_TYPES,
   HINT_KINDS,
@@ -167,6 +168,10 @@ export function validateQuestion(question: QuestionTemplate): string[] {
     }
     checkMath(`变式约束第 ${index + 1} 条`, constraint, issues);
   });
+
+  if (question.diagram !== undefined && !isQuestionDiagram(question.diagram)) {
+    issues.push('配图数据格式不合法');
+  }
 
   return issues;
 }

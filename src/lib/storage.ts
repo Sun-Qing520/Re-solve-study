@@ -1,4 +1,5 @@
 import { findQuestionById } from '../data/questions';
+import { isQuestionDiagram } from '../types/diagram';
 import { ERROR_TYPES, HINT_KINDS, OPTION_IDS, VARIANT_KINDS } from '../types/question';
 import type {
   ErrorType,
@@ -110,6 +111,7 @@ function parseVariantSnapshot(value: unknown, templateId: string): VariantSnapsh
     seed,
     params,
     stem,
+    diagram,
     options,
     correctOptionId,
     typicalWrongOptionId,
@@ -187,12 +189,17 @@ function parseVariantSnapshot(value: unknown, templateId: string): VariantSnapsh
     return null;
   }
 
+  if (diagram !== undefined && !isQuestionDiagram(diagram)) {
+    return null;
+  }
+
   return {
     templateId,
     kind: kind as VariantKind,
     seed,
     params: Object.fromEntries(paramEntries),
     stem,
+    ...(diagram !== undefined ? { diagram } : {}),
     options: parsedOptions,
     correctOptionId,
     typicalWrongOptionId,

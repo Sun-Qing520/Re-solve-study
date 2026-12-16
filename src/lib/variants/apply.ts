@@ -29,6 +29,7 @@ export function applyVariant(
   return {
     ...template,
     stem: snapshot.stem,
+    ...(snapshot.diagram ? { diagram: snapshot.diagram } : {}),
     options: snapshot.options,
     correctOptionId: snapshot.correctOptionId,
     typicalWrongOptionId: snapshot.typicalWrongOptionId,

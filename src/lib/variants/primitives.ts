@@ -1,3 +1,4 @@
+import type { QuestionDiagram } from '../../types/diagram';
 import { OPTION_IDS } from '../../types/question';
 import type { OptionId, QuestionHint, QuestionOption, VariantKind } from '../../types/question';
 import type { VariantSnapshot } from '../../types/variant';
@@ -235,6 +236,7 @@ export function buildHints(
 
 export interface VariantContent {
   readonly stem: string;
+  readonly diagram?: QuestionDiagram;
   readonly typicalErrorNote: string;
   readonly options: AssignedOptions;
   readonly hints: readonly [QuestionHint, QuestionHint, QuestionHint];
@@ -256,6 +258,7 @@ export function toSnapshot(
     seed,
     params: content.params,
     stem: content.stem,
+    ...(content.diagram ? { diagram: content.diagram } : {}),
     options: content.options.options,
     correctOptionId: content.options.correctOptionId,
     typicalWrongOptionId: content.options.typicalWrongOptionId,
