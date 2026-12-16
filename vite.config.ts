@@ -1,10 +1,12 @@
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
+import pkg from './package.json' with { type: 'json' }
+import { reSolvePwaPlugin } from './src/lib/pwaBuild.ts'
 
 export default defineConfig({
   base: './',
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), reSolvePwaPlugin(pkg.version)],
   build: {
     rollupOptions: {
       output: {
