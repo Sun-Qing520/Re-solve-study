@@ -11,6 +11,7 @@ import {
   reopenMasteredRecord,
   unlockNextHintLevel,
   updateDiagnosis,
+  updateRecordNote,
   validateNewWrongQuestion,
 } from './reviewFlow';
 import { clearWrongQuestions, loadWrongQuestions, saveWrongQuestions } from './storage';
@@ -41,6 +42,7 @@ export interface WrongQuestionStore {
   findByTemplateId(templateId: string): WrongQuestion | undefined;
   addRecord(input: NewWrongQuestionInput, now?: Date): AddRecordResult;
   confirmDiagnosis(id: string, errorType: ErrorType, now?: Date): MutationResult;
+  updateNote(id: string, note: string, now?: Date): MutationResult;
   submitAttempt(id: string, selectedOptionId: OptionId, now?: Date, durationSec?: number): MutationResult;
   submitReview(id: string, selectedOptionId: OptionId, now?: Date, durationSec?: number): MutationResult;
   /** 为当前练习或回测任务锁定变式快照；已有快照或原题题模型时不会换题。 */
@@ -50,6 +52,8 @@ export interface WrongQuestionStore {
   /** 已掌握错题自测答错后，经确认重新加入待复训并锁定该变式快照。 */
   reopenMastered(id: string, variant: VariantSnapshot, now?: Date): MutationResult;
   unlockHint(id: string, now?: Date): MutationResult;
+  /** 批量替换全部错题记录（用于备份导入恢复）。 */
+  replaceAll(records: readonly WrongQuestion[]): MutationResult;
   loadDemoRecords(now?: Date): MutationResult;
   clearAll(): MutationResult;
 }
@@ -150,6 +154,10 @@ export function createWrongQuestionStore(storage?: WebStorageLike | null): Wrong
       return replaceRecord(id, (record) => updateDiagnosis(record, errorType, now));
     },
 
+    updateNote(id, note, now = new Date()) {
+      return replaceRecord(id, (record) => updateRecordNote(record, note, now));
+    },
+
     submitAttempt(id, selectedOptionId, now = new Date(), durationSec) {
       return replaceRecord(id, (record) =>
         recordAttempt(record, selectedOptionId, now, undefined, undefined, durationSec),
@@ -209,6 +217,10 @@ export function createWrongQuestionStore(storage?: WebStorageLike | null): Wrong
         return OK;
       }
       return replaceRecord(id, (item) => unlockNextHintLevel(item, now));
+    },
+
+    replaceAll(records) {
+      return persist([...records], null);
     },
 
     loadDemoRecords(now = new Date()) {

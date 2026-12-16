@@ -15,6 +15,7 @@ export interface ScreeningStore {
   getSnapshot(): ScreeningState;
   markPassed(templateId: string): void;
   unmarkPassed(templateId: string): void;
+  replaceAll(passedIds: readonly string[]): void;
   clearAll(): void;
 }
 
@@ -142,6 +143,16 @@ export function createScreeningStore(storage?: WebStorageLike | null): Screening
         return;
       }
       commit(current.passedIds.filter((id) => id !== templateId));
+    },
+
+    replaceAll(passedIds) {
+      const valid = new Set<string>();
+      for (const id of passedIds) {
+        if (findQuestionById(id)) {
+          valid.add(id);
+        }
+      }
+      commit([...valid]);
     },
 
     clearAll() {

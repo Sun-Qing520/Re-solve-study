@@ -288,6 +288,32 @@ export function practicePassedNotice(record: WrongQuestion): string | null {
   return record.status === 'waiting_review' ? PRACTICE_PASS_NOTICE : null;
 }
 
+/** 复盘笔记最大长度限制（字符数）。 */
+export const MAX_NOTE_LENGTH = 500;
+
+/**
+ * 更新错题复盘笔记/防坑口诀：
+ * 允许在任意状态下补充、修改或清空个人笔记，不影响错题状态与回测排期。
+ */
+export function updateRecordNote(
+  record: WrongQuestion,
+  note: string,
+  now: Date = new Date(),
+): WrongQuestion {
+  const normalized = note.trim();
+  if (normalized.length > MAX_NOTE_LENGTH) {
+    throw new Error(`复盘笔记不能超过 ${MAX_NOTE_LENGTH} 字（当前 ${normalized.length} 字）。`);
+  }
+  if (normalized === record.note) {
+    return record;
+  }
+  return {
+    ...record,
+    note: normalized,
+    updatedAt: now.toISOString(),
+  };
+}
+
 /**
  * 已掌握错题的自测答错后，经用户明确确认重新加入待复训：
  * 状态转回 needs_practice、reviewStage 归零、dueAt 清空、提示进度归零，
