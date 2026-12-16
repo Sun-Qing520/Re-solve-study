@@ -122,3 +122,33 @@
     transition: none;
   }
 }
+
+@page {
+  size: A4;
+  margin: 14mm 15mm;
+}
+
+@media print {
+  body {
+    background-color: #ffffff !important;
+    color: #000000 !important;
+    font-size: 11pt;
+    line-height: 1.55;
+  }
+
+  .print-hidden,
+  .skip-link {
+    display: none !important;
+  }
+
+  main {
+    max-width: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .print-item {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}

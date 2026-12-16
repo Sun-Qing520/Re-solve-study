@@ -30,6 +30,7 @@ import { useWrongQuestions } from '../hooks/useWrongQuestions';
 import type { OptionId } from '../types/question';
 import { MathText } from '../components/MathText';
 import { MasteredSelfTest } from '../components/MasteredSelfTest';
+import { NoteEditor } from '../components/NoteEditor';
 import { WorkflowRibbon } from '../components/WorkflowRibbon';
 import { Notice } from '../components/Workbench';
 
@@ -528,6 +529,16 @@ export function PracticePage() {
               <Notice>这条错题已完成规定的 1、3、7 天回测，标记为已掌握。</Notice>
             </div>
           ) : null}
+
+          <div className="mt-4 border-t border-ink/10 pt-2">
+            <NoteEditor
+              key={`${record.id}-note`}
+              recordId={record.id}
+              note={record.note}
+              compact
+              onSave={(nextNote) => store.updateNote(record.id, nextNote)}
+            />
+          </div>
         </section>
       ) : null}
 

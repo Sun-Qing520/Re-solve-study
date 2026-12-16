@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { BackupDialog, downloadBackupFile } from '../components/BackupDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { DiagnosisDialog } from '../components/DiagnosisDialog';
 import { DemoBadge } from '../components/DemoBadge';
 import { MathText } from '../components/MathText';
+import { NoteEditor } from '../components/NoteEditor';
 import {
   AsideBlock,
   PageHeading,
@@ -18,13 +20,15 @@ import { createDemoRecords, isDemoRecord } from '../data/demoRecords';
 import { findQuestionById } from '../data/questions';
 import { useNow } from '../hooks/useNow';
 import { useQuestionBank } from '../hooks/useQuestionBank';
+import { useScreening } from '../hooks/useScreening';
 import { useWrongQuestions } from '../hooks/useWrongQuestions';
-import { screeningStore } from '../lib/screeningStore';
 import { canStartReview, reviewStageLabel } from '../lib/reviewSchedule';
 import { countByStatus, filterRecords, WRONG_QUESTION_FILTERS } from '../lib/reviewStats';
 import type { WrongQuestionFilter } from '../lib/reviewStats';
 import { isTaskActive, variantModeLabel } from '../lib/variantFlow';
 import { isVariantTemplateId } from '../lib/variants/index';
+import { PHYSICS_MODULES } from '../types/question';
+import type { PhysicsModule } from '../types/question';
 import type { WrongQuestion, WrongQuestionStatus } from '../types/wrongQuestion';
 
 /** 演示数据条数由构造器本身给出，避免文案与实现脱节。 */
@@ -52,6 +56,10 @@ function formatTime(iso: string): string {
 
 function isFilter(value: string | null): value is WrongQuestionFilter {
   return value !== null && (WRONG_QUESTION_FILTERS as readonly string[]).includes(value);
+}
+
+function isModuleFilter(value: string | null): value is PhysicsModule {
+  return value !== null && (PHYSICS_MODULES as readonly string[]).includes(value);
 }
 
 /** 回测安排文案：只有到期与逾期才提供「开始回测」。 */
@@ -108,8 +116,10 @@ export function WrongBookPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { total } = useQuestionBank();
   const { records, problem, saveFailed, store } = useWrongQuestions();
+  const { passedIds, store: screeningStore } = useScreening();
   const [confirmClear, setConfirmClear] = useState(false);
   const [confirmDemo, setConfirmDemo] = useState(false);
+  const [backupOpen, setBackupOpen] = useState(false);
   const [announcement, setAnnouncement] = useState<string | null>(null);
   const [showTodayJump, setShowTodayJump] = useState(false);
 
@@ -138,11 +148,22 @@ export function WrongBookPage() {
   const counts = countByStatus(records);
   const demoCount = records.filter(isDemoRecord).length;
   const paramFilter = searchParams.get('filter');
+  const paramModule = searchParams.get('module');
   const filter: WrongQuestionFilter = isFilter(paramFilter) ? paramFilter : 'all';
+  const moduleFilter: PhysicsModule | 'all' = isModuleFilter(paramModule) ? paramModule : 'all';
   const focusId = searchParams.get('focus');
   const focusRecord = records.find((record) => record.id === focusId);
   const focusQuestion = focusRecord ? findQuestionById(focusRecord.templateId) : undefined;
-  const visible = filterRecords(records, filter);
+  const visible = filterRecords(records, filter, moduleFilter);
+
+  const printParams = new URLSearchParams();
+  if (filter !== 'all') {
+    printParams.set('filter', filter);
+  }
+  if (moduleFilter !== 'all') {
+    printParams.set('module', moduleFilter);
+  }
+  const printPath = printParams.toString() ? `/print?${printParams.toString()}` : '/print';
 
   function closeFocus() {
     const next = new URLSearchParams(searchParams);
@@ -158,6 +179,24 @@ export function WrongBookPage() {
       params.set('filter', next);
     }
     setSearchParams(params, { replace: true });
+  }
+
+  function applyModuleFilter(next: PhysicsModule | 'all') {
+    const params = new URLSearchParams(searchParams);
+    if (next === 'all') {
+      params.delete('module');
+    } else {
+      params.set('module', next);
+    }
+    setSearchParams(params, { replace: true });
+  }
+
+  function handleExportBackup() {
+    const filename = downloadBackupFile(records, passedIds);
+    setShowTodayJump(false);
+    setAnnouncement(
+      `已导出本地备份文件 ${filename}（含 ${records.length} 条错题记录与 ${passedIds.length} 道初筛已会）。`,
+    );
   }
 
   function clearAll() {
@@ -233,13 +272,28 @@ export function WrongBookPage() {
             </p>
           </AsideBlock>
 
-          <AsideBlock title="我的数据">
-            <p>错题、状态与全部尝试只保存在当前浏览器；清理浏览器数据会丢失，不会跨设备同步。</p>
+          <AsideBlock title="我的数据与备份">
+            <p>错题、初筛已会与全部尝试只保存在当前浏览器；可随时导出 JSON 备份或跨设备导入恢复。</p>
             <div className="mt-3 flex flex-col items-stretch gap-2">
               <button
                 type="button"
+                onClick={handleExportBackup}
+                disabled={records.length === 0 && passedIds.length === 0}
+                className="inline-flex min-h-[44px] items-center justify-center border border-ink bg-ink px-4 text-[14px] font-medium text-paper hover:bg-ink/80 disabled:cursor-not-allowed disabled:border-ink/15 disabled:bg-ink/5 disabled:text-ink/35"
+              >
+                导出 JSON 备份
+              </button>
+              <button
+                type="button"
+                onClick={() => setBackupOpen(true)}
+                className="inline-flex min-h-[44px] items-center justify-center border border-ink/30 px-4 text-[14px] font-medium text-ink hover:border-ink hover:bg-mist"
+              >
+                导入 JSON 备份
+              </button>
+              <button
+                type="button"
                 onClick={requestLoadDemo}
-                className="inline-flex min-h-[44px] items-center justify-center border border-ink/30 px-4 text-[15px] font-medium text-ink hover:border-ink hover:bg-mist"
+                className="inline-flex min-h-[44px] items-center justify-center border border-ink/20 px-4 text-[14px] text-ink/75 hover:border-ink hover:bg-mist hover:text-ink"
               >
                 载入演示数据
               </button>
@@ -247,14 +301,14 @@ export function WrongBookPage() {
                 type="button"
                 onClick={() => setConfirmClear(true)}
                 disabled={records.length === 0}
-                className="inline-flex min-h-[44px] items-center justify-center border border-signal bg-signal px-4 text-[15px] font-medium text-ink hover:bg-signal/85 disabled:cursor-not-allowed disabled:border-ink/15 disabled:bg-ink/5 disabled:text-ink/35"
+                className="inline-flex min-h-[44px] items-center justify-center border border-signal bg-signal px-4 text-[14px] font-medium text-ink hover:bg-signal/85 disabled:cursor-not-allowed disabled:border-ink/15 disabled:bg-ink/5 disabled:text-ink/35"
               >
                 恢复空白数据
               </button>
             </div>
             {records.length === 0 ? (
               <p className="mt-2 text-[12px] leading-5 text-ink/40">
-                当前没有记录，「恢复空白数据」暂时不可用。
+                当前没有错题记录，「恢复空白数据」暂时不可用。
               </p>
             ) : null}
           </AsideBlock>
@@ -309,31 +363,71 @@ export function WrongBookPage() {
         </div>
       ) : null}
 
-      <div
-        role="group"
-        aria-label="按状态筛选"
-        className="mt-7 flex flex-wrap items-center gap-x-6 border-y border-ink/15 py-1"
-      >
-        {WRONG_QUESTION_FILTERS.map((item) => {
-          const count = item === 'all' ? records.length : counts[item];
-          const isActive = item === filter;
-          return (
-            <button
-              key={item}
-              type="button"
-              aria-pressed={isActive}
-              onClick={() => applyFilter(item)}
-              className={`min-h-[44px] text-[15px] hover:text-ink ${
-                isActive ? 'text-ink' : 'text-ink/55'
-              }`}
+      <div className="mt-7 space-y-2 border-y border-ink/15 py-2">
+        <div
+          role="group"
+          aria-label="按状态筛选"
+          className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1"
+        >
+          <div className="flex flex-wrap items-center gap-x-6">
+            {WRONG_QUESTION_FILTERS.map((item) => {
+              const count = item === 'all' ? records.length : counts[item];
+              const isActive = item === filter;
+              return (
+                <button
+                  key={item}
+                  type="button"
+                  aria-pressed={isActive}
+                  onClick={() => applyFilter(item)}
+                  className={`min-h-[44px] text-[15px] hover:text-ink ${
+                    isActive ? 'text-ink' : 'text-ink/55'
+                  }`}
+                >
+                  <span className={`note-underline ${isActive ? 'is-current font-semibold' : ''}`}>
+                    {FILTER_LABELS[item]}
+                    <span className="ml-1 align-super text-[11px] text-ink/40">{count}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          {visible.length > 0 ? (
+            <Link
+              to={printPath}
+              className="inline-flex min-h-[40px] items-center border border-ink/30 px-3 text-[13px] font-medium text-ink hover:border-ink hover:bg-mist"
             >
-              <span className={`note-underline ${isActive ? 'is-current font-semibold' : ''}`}>
-                {FILTER_LABELS[item]}
-                <span className="ml-1 align-super text-[11px] text-ink/40">{count}</span>
-              </span>
-            </button>
-          );
-        })}
+              打印 A4 错题讲义（{visible.length} 题）
+            </Link>
+          ) : null}
+        </div>
+
+        {records.length > 0 ? (
+          <div
+            role="group"
+            aria-label="按物理模块筛选"
+            className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-ink/10 pt-1.5 text-[13px]"
+          >
+            <span className="font-kai text-ink/45">模块：</span>
+            {(['all', ...PHYSICS_MODULES] as const).map((mod) => {
+              const isActive = mod === moduleFilter;
+              return (
+                <button
+                  key={mod}
+                  type="button"
+                  aria-pressed={isActive}
+                  onClick={() => applyModuleFilter(mod)}
+                  className={`min-h-[36px] hover:text-ink ${
+                    isActive ? 'font-semibold text-ink' : 'text-ink/50'
+                  }`}
+                >
+                  <span className={`note-underline ${isActive ? 'is-current' : ''}`}>
+                    {mod === 'all' ? '全部模块' : mod}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
       </div>
 
       {visible.length === 0 ? (
@@ -460,13 +554,14 @@ export function WrongBookPage() {
                       : ''}
                     <span aria-hidden="true"> · </span>
                     更新于 {formatTime(record.updatedAt)}
-                    {record.note ? (
-                      <>
-                        <span aria-hidden="true"> · </span>
-                        备注：{record.note}
-                      </>
-                    ) : null}
                   </p>
+
+                  <NoteEditor
+                    key={`${record.id}-${record.updatedAt}`}
+                    recordId={record.id}
+                    note={record.note}
+                    onSave={(nextNote) => store.updateNote(record.id, nextNote)}
+                  />
 
                   {shownVariant ? (
                     <details className="mt-2 border-t border-ink/10">
@@ -534,6 +629,15 @@ export function WrongBookPage() {
           }
         />
       ) : null}
+
+      <BackupDialog
+        open={backupOpen}
+        onClose={() => setBackupOpen(false)}
+        onImported={(message) => {
+          setShowTodayJump(false);
+          setAnnouncement(message);
+        }}
+      />
 
       <ConfirmDialog
         open={confirmDemo}

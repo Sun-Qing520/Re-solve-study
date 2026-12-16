@@ -5,6 +5,7 @@ import { PwaControls } from './components/PwaControls';
 import { QuickGuideDialog } from './components/QuickGuideDialog';
 import { BankPage } from './pages/BankPage';
 import { PracticePage } from './pages/PracticePage';
+import { PrintHandoutPage } from './pages/PrintHandoutPage';
 import { RecordsPage } from './pages/RecordsPage';
 import { ScreenPage } from './pages/ScreenPage';
 import { TodayPage } from './pages/TodayPage';
@@ -14,7 +15,9 @@ export function App() {
   const [guideOpen, setGuideOpen] = useState(false);
   const location = useLocation();
   const isFocusRoute =
-    location.pathname.startsWith('/practice/') || location.pathname === '/screen';
+    location.pathname.startsWith('/practice/') ||
+    location.pathname === '/screen' ||
+    location.pathname === '/print';
 
   if (isFocusRoute) {
     return (
@@ -25,6 +28,7 @@ export function App() {
         <main id="main-content" className="mx-auto min-h-screen w-full max-w-[46rem] px-4 py-6 sm:px-6 lg:py-10">
           <Routes>
             <Route path="/screen" element={<ScreenPage />} />
+            <Route path="/print" element={<PrintHandoutPage />} />
             <Route path="/practice/:recordId" element={<PracticePage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
