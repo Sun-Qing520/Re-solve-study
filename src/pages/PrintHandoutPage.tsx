@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { MathText } from '../components/MathText';
+import { QuestionDiagram } from '../components/QuestionDiagram';
 import { useNow } from '../hooks/useNow';
 import { useWrongQuestions } from '../hooks/useWrongQuestions';
 import { buildPrintHandoutItems } from '../lib/printHandout';
@@ -180,6 +181,13 @@ export function PrintHandoutPage() {
 
               <div className="mt-2.5 text-[15px] leading-7 text-ink">
                 <MathText text={item.stem} className="block" />
+                {item.diagram ? (
+                  <QuestionDiagram
+                    diagram={item.diagram}
+                    zoomable={false}
+                    className="my-3 max-w-[20rem]"
+                  />
+                ) : null}
               </div>
 
               <ul className="mt-2.5 grid gap-1.5 sm:grid-cols-2">

@@ -5,12 +5,14 @@ export interface BankFilter {
   readonly module: PhysicsModule | '全部';
   readonly keyword: string;
   readonly errorType: ErrorType | '全部';
+  readonly diagramOnly?: boolean;
 }
 
 export const DEFAULT_BANK_FILTER: BankFilter = {
   module: '全部',
   keyword: '',
   errorType: '全部',
+  diagramOnly: false,
 };
 
 /**
@@ -27,6 +29,9 @@ export function filterQuestionBank(
       return false;
     }
     if (filter.errorType !== '全部' && !question.errorTypes.includes(filter.errorType)) {
+      return false;
+    }
+    if (filter.diagramOnly && !question.diagram) {
       return false;
     }
     if (keyword !== '') {

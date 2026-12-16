@@ -13,14 +13,25 @@ describe('filterQuestionBank 题模型检索', () => {
   });
 
   it('按模块精确筛选', () => {
-    expect(idsOf({ ...DEFAULT_BANK_FILTER, module: '光学与波' })).toEqual(['T21', 'T22']);
-    expect(idsOf({ ...DEFAULT_BANK_FILTER, module: '近代物理' })).toEqual(['T23', 'T24']);
+    expect(idsOf({ ...DEFAULT_BANK_FILTER, module: '光学与波' })).toEqual(['T21', 'T22', 'T29']);
+    expect(idsOf({ ...DEFAULT_BANK_FILTER, module: '近代物理' })).toEqual(['T23', 'T24', 'T30']);
   });
 
   it('关键词对题号大小写不敏感，并匹配标题与知识点', () => {
     expect(idsOf({ ...DEFAULT_BANK_FILTER, keyword: 't13' })).toEqual(['T13']);
     expect(idsOf({ ...DEFAULT_BANK_FILTER, keyword: '平抛' })).toEqual(['T13']);
-    expect(idsOf({ ...DEFAULT_BANK_FILTER, keyword: '光电效应' })).toEqual(['T23']);
+    expect(idsOf({ ...DEFAULT_BANK_FILTER, keyword: '光电效应' })).toEqual(['T23', 'T30']);
+  });
+
+  it('只看图片题时仅返回附带配图的题目', () => {
+    expect(idsOf({ ...DEFAULT_BANK_FILTER, diagramOnly: true })).toEqual([
+      'T25',
+      'T26',
+      'T27',
+      'T28',
+      'T29',
+      'T30',
+    ]);
   });
 
   it('关键词两端空白被忽略，纯空白不过滤', () => {
@@ -49,9 +60,9 @@ describe('filterQuestionBank 题模型检索', () => {
 });
 
 describe('variantCoverage 变式覆盖统计', () => {
-  it('全部 24 道题均已接入，没有未接入题号', () => {
+  it('全部 30 道题均已接入，没有未接入题号', () => {
     const coverage = variantCoverage(questionTemplates, isVariantTemplateId);
-    expect(coverage.supportedCount).toBe(24);
+    expect(coverage.supportedCount).toBe(30);
     expect(coverage.unsupportedIds).toEqual([]);
   });
 

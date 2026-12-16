@@ -2,6 +2,7 @@ import { useId } from 'react';
 import { ERROR_TYPE_LABELS, HINT_KIND_LABELS, VARIANT_KIND_LABELS } from '../data/labels';
 import type { QuestionTemplate } from '../types/question';
 import { MathText } from './MathText';
+import { QuestionDiagram } from './QuestionDiagram';
 
 interface QuestionCardProps {
   readonly question: QuestionTemplate;
@@ -45,6 +46,7 @@ export function QuestionCard({
             <span className="block text-base font-medium leading-6 text-ink">{question.title}</span>
             <span className="mt-0.5 block text-[13px] leading-5 text-ink/50">
               {question.module} · {question.knowledgePoint}
+              {question.diagram ? ' · 含图' : ''}
               {recordedCount > 0 ? ` · 已录 ${recordedCount} 次` : ''}
               {recordedCount === 0 && screenedPassed ? ' · 初筛已会' : ''}
               {variantSupported ? '' : ' · 暂按原题'}
@@ -65,6 +67,7 @@ export function QuestionCard({
                 text={question.stem}
                 className="mt-1.5 block text-[17px] leading-8 text-ink"
               />
+              {question.diagram ? <QuestionDiagram diagram={question.diagram} /> : null}
 
               <ol className="mt-4 space-y-2 border-t border-ink/10 pt-4">
                 {question.options.map((option) => (

@@ -7,6 +7,7 @@ import type { VariantSnapshot } from '../types/variant';
 import { Button } from './Button';
 import { MathText } from './MathText';
 import { Modal } from './Modal';
+import { QuestionDiagram } from './QuestionDiagram';
 
 interface TrialVariantDialogProps {
   readonly question: QuestionTemplate;
@@ -120,6 +121,9 @@ export function TrialVariantDialog({
           <div>
             <p className="font-kai text-[13px] leading-5 text-ink/50">题干</p>
             <MathText text={snapshot.stem} className="mt-1.5 block text-[16px] leading-8 text-ink" />
+            {snapshot.diagram ?? question.diagram ? (
+              <QuestionDiagram diagram={(snapshot.diagram ?? question.diagram)!} />
+            ) : null}
           </div>
 
           <fieldset className="border-0 p-0">

@@ -7,6 +7,7 @@ import type { VariantSnapshot } from '../types/variant';
 import type { WrongQuestion } from '../types/wrongQuestion';
 import { ConfirmDialog } from './ConfirmDialog';
 import { MathText } from './MathText';
+import { QuestionDiagram } from './QuestionDiagram';
 
 interface MasteredSelfTestProps {
   readonly record: WrongQuestion;
@@ -92,6 +93,9 @@ export function MasteredSelfTest({ record, question, onReopen }: MasteredSelfTes
           </div>
 
           <MathText text={snapshot.stem} className="block text-[16px] leading-8 text-ink" />
+          {snapshot.diagram ?? question.diagram ? (
+            <QuestionDiagram diagram={(snapshot.diagram ?? question.diagram)!} />
+          ) : null}
 
           <fieldset className="border-0 p-0">
             <legend className="sr-only">选择巩固自测答案</legend>

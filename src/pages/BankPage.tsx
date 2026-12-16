@@ -30,6 +30,7 @@ export function BankPage() {
   const [filter, setFilter] = useState<ModuleFilter>('全部');
   const [keyword, setKeyword] = useState('');
   const [errorFilter, setErrorFilter] = useState<ErrorFilter>('全部');
+  const [diagramOnly, setDiagramOnly] = useState(false);
   const [openId, setOpenId] = useState<string | null>(initialOpen);
   const [recordQuestion, setRecordQuestion] = useState<QuestionTemplate | null>(null);
   const [recordOpen, setRecordOpen] = useState(false);
@@ -38,9 +39,16 @@ export function BankPage() {
 
   const filters: readonly ModuleFilter[] = ['全部', ...moduleCounts.map((entry) => entry.module)];
   const visible = useMemo(
-    () => filterQuestionBank(bank, { module: filter, keyword, errorType: errorFilter }),
-    [bank, filter, keyword, errorFilter],
+    () =>
+      filterQuestionBank(bank, {
+        module: filter,
+        keyword,
+        errorType: errorFilter,
+        diagramOnly,
+      }),
+    [bank, filter, keyword, errorFilter, diagramOnly],
   );
+  const diagramCount = useMemo(() => bank.filter((q) => Boolean(q.diagram)).length, [bank]);
   const coverage = useMemo(() => variantCoverage(bank, isVariantTemplateId), [bank]);
 
   const recordedCounts = new Map<string, number>();
@@ -51,6 +59,7 @@ export function BankPage() {
   const filterSummary = [
     filter,
     errorFilter !== '全部' ? ERROR_TYPE_LABELS[errorFilter] : null,
+    diagramOnly ? '仅图片题' : null,
     keyword.trim() !== '' ? `关键词「${keyword.trim()}」` : null,
   ]
     .filter((part): part is string => part !== null)
@@ -163,6 +172,18 @@ export function BankPage() {
             ))}
           </select>
         </label>
+        <button
+          type="button"
+          aria-pressed={diagramOnly}
+          onClick={() => setDiagramOnly((prev) => !prev)}
+          className={`inline-flex min-h-[44px] shrink-0 items-center justify-center border px-3 text-[14px] ${
+            diagramOnly
+              ? 'border-ink bg-ink font-medium text-paper'
+              : 'border-ink/25 bg-paper text-ink/75 hover:border-ink hover:text-ink'
+          }`}
+        >
+          只看图片题（{diagramCount}）
+        </button>
       </div>
 
       <p className="mt-2 text-[13px] leading-5 text-ink/45" role="status">

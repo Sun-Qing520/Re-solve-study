@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { MathText } from '../components/MathText';
+import { QuestionDiagram } from '../components/QuestionDiagram';
 import { useQuestionBank } from '../hooks/useQuestionBank';
 import { useScreening } from '../hooks/useScreening';
 import { useSolveShortcuts } from '../hooks/useSolveShortcuts';
@@ -221,6 +222,7 @@ export function ScreenPage() {
       {activeQuestion ? (
         <div className="mt-8">
           <MathText text={activeQuestion.stem} className="block text-[18px] leading-9 text-ink" />
+          {activeQuestion.diagram ? <QuestionDiagram diagram={activeQuestion.diagram} /> : null}
 
           <fieldset className="mt-7 border-0 p-0">
             <legend className="sr-only">选择答案</legend>

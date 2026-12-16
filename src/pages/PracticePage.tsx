@@ -31,6 +31,7 @@ import type { OptionId } from '../types/question';
 import { MathText } from '../components/MathText';
 import { MasteredSelfTest } from '../components/MasteredSelfTest';
 import { NoteEditor } from '../components/NoteEditor';
+import { QuestionDiagram } from '../components/QuestionDiagram';
 import { WorkflowRibbon } from '../components/WorkflowRibbon';
 import { Notice } from '../components/Workbench';
 
@@ -334,6 +335,7 @@ export function PracticePage() {
       {/* 纯净试卷区：只留题干与 4 个选项 */}
       <section className="mt-8" aria-label="题目">
         <MathText text={displayView.stem} className="block text-[18px] leading-9 text-ink" />
+        {displayView.diagram ? <QuestionDiagram diagram={displayView.diagram} /> : null}
       </section>
 
       <fieldset className="mt-7 border-0 p-0">

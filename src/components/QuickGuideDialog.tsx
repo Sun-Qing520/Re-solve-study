@@ -11,7 +11,7 @@ const GUIDE_STEPS = [
   {
     step: '01',
     title: '去「题模型库」挑一道你做错过的题',
-    detail: '24 道高考物理高频单选模型，展开即可看题干与解析。想先热身点「试练一道变式」；真做错的点「我曾做错这道题」。',
+    detail: '30 道高考物理高频单选模型（含 6 道常考图片题），展开即可看题干、配图与解析。想先热身点「试练一道变式」；真做错的点「我曾做错这道题」。',
   },
   {
     step: '02',
@@ -80,7 +80,7 @@ export function QuickGuideDialog({ open, onClose }: QuickGuideDialogProps) {
             <strong className="font-medium text-ink">今日</strong>：每天打开第一站，直接告诉你现在最该点哪一道题。
           </li>
           <li>
-            <strong className="font-medium text-ink">题模型库</strong>：内置 24 道高频高考物理题库，用来找同型错题或自由试练变式。
+            <strong className="font-medium text-ink">题模型库</strong>：内置 30 道高频高考物理题库（含常见图像与电路/磁场配图题），用来找同型错题或自由试练变式。
           </li>
           <li>
             <strong className="font-medium text-ink">错题本</strong>：你个人录入的错题清单，按状态查看进度、管理演示数据。
