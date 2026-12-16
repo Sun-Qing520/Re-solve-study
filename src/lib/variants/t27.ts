@@ -14,7 +14,8 @@ import {
 } from './primitives';
 
 const TEMPLATE_ID = 'T27';
-const WIDTHS = [0.1, 0.15, 0.25, 0.3, 0.35, 0.4] as const;
+/** 取偶数百分位宽度，保证 d、2d、0.5d、3d 均在两位小数内精确表示，无四舍五入误差。 */
+const WIDTHS = [0.1, 0.12, 0.16, 0.18, 0.24, 0.3, 0.36, 0.4] as const;
 const DIRECTIONS = ['in', 'out'] as const;
 
 export function generateT27Variant(seed: number, now: Date = new Date()): VariantSnapshot {
