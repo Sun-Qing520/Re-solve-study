@@ -10,6 +10,7 @@ import type {
   WrongQuestion,
 } from '../types/wrongQuestion';
 import { isReviewDue, reviewDueAt, REVIEW_INTERVAL_DAYS } from './reviewSchedule';
+import { normalizeDurationSec } from './solveTimer';
 import { applyVariant } from './variants/apply';
 import type { VariantSnapshot } from '../types/variant';
 
@@ -129,6 +130,7 @@ function judgeAttempt(
   idFactory: () => string,
   question: QuestionTemplate | undefined,
   kind: AttemptKind,
+  durationSec?: number,
 ): JudgedAttempt {
   if (!isOptionId(selectedOptionId)) {
     throw new Error('请先选择一个选项再提交。');
@@ -147,6 +149,7 @@ function judgeAttempt(
       kind,
       hintLevelUsed: kind === 'review' ? 0 : record.hintProgress,
       answeredAt: now.toISOString(),
+      ...(durationSec !== undefined ? { durationSec: normalizeDurationSec(durationSec) } : {}),
       ...(record.activeVariant ? { variant: record.activeVariant } : {}),
     },
   };
@@ -164,6 +167,7 @@ export function recordAttempt(
   now: Date = new Date(),
   idFactory: () => string = defaultIdFactory,
   question?: QuestionTemplate,
+  durationSec?: number,
 ): WrongQuestion {
   if (record.status === 'needs_diagnosis') {
     throw new Error('这道错题还需要先完成错因自评。');
@@ -171,7 +175,15 @@ export function recordAttempt(
   if (record.status !== 'needs_practice') {
     throw new Error('本轮复训已通过，无需重复提交。');
   }
-  const { attempt, isCorrect } = judgeAttempt(record, selectedOptionId, now, idFactory, question, 'practice');
+  const { attempt, isCorrect } = judgeAttempt(
+    record,
+    selectedOptionId,
+    now,
+    idFactory,
+    question,
+    'practice',
+    durationSec,
+  );
   const nextHintProgress: HintProgress = isCorrect
     ? 0
     : (Math.min(Math.max(record.hintProgress, 1), MAX_HINT_LEVEL) as HintProgress);
@@ -198,6 +210,7 @@ export function recordReviewAttempt(
   now: Date = new Date(),
   idFactory: () => string = defaultIdFactory,
   question?: QuestionTemplate,
+  durationSec?: number,
 ): WrongQuestion {
   if (record.status !== 'waiting_review') {
     throw new Error('这条记录当前不在「待回测」状态，不能提交回测答案。');
@@ -205,7 +218,15 @@ export function recordReviewAttempt(
   if (!isReviewDue(record, now)) {
     throw new Error('回测尚未到期，请等到安排的回测时间再来。');
   }
-  const { attempt, isCorrect } = judgeAttempt(record, selectedOptionId, now, idFactory, question, 'review');
+  const { attempt, isCorrect } = judgeAttempt(
+    record,
+    selectedOptionId,
+    now,
+    idFactory,
+    question,
+    'review',
+    durationSec,
+  );
   const attempts = [...record.attempts, attempt];
   if (!isCorrect) {
     return {

@@ -42,6 +42,8 @@ export interface PracticeAttempt {
   readonly hintLevelUsed: HintProgress;
   /** ISO 时间戳。 */
   readonly answeredAt: string;
+  /** 本次作答耗时（秒），旧记录或未计时提交时没有该字段。 */
+  readonly durationSec?: number;
   /** 本次作答实际使用的变式快照；按原题作答时没有该字段。 */
   readonly variant?: VariantSnapshot;
 }

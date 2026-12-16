@@ -41,8 +41,8 @@ export interface WrongQuestionStore {
   findByTemplateId(templateId: string): WrongQuestion | undefined;
   addRecord(input: NewWrongQuestionInput, now?: Date): AddRecordResult;
   confirmDiagnosis(id: string, errorType: ErrorType, now?: Date): MutationResult;
-  submitAttempt(id: string, selectedOptionId: OptionId, now?: Date): MutationResult;
-  submitReview(id: string, selectedOptionId: OptionId, now?: Date): MutationResult;
+  submitAttempt(id: string, selectedOptionId: OptionId, now?: Date, durationSec?: number): MutationResult;
+  submitReview(id: string, selectedOptionId: OptionId, now?: Date, durationSec?: number): MutationResult;
   /** 为当前练习或回测任务锁定变式快照；已有快照或原题题模型时不会换题。 */
   ensureVariant(id: string, now?: Date): MutationResult;
   /** 复训答错后主动换一道避开历史签名的同型新变式，立即持久化。 */
@@ -150,12 +150,16 @@ export function createWrongQuestionStore(storage?: WebStorageLike | null): Wrong
       return replaceRecord(id, (record) => updateDiagnosis(record, errorType, now));
     },
 
-    submitAttempt(id, selectedOptionId, now = new Date()) {
-      return replaceRecord(id, (record) => recordAttempt(record, selectedOptionId, now));
+    submitAttempt(id, selectedOptionId, now = new Date(), durationSec) {
+      return replaceRecord(id, (record) =>
+        recordAttempt(record, selectedOptionId, now, undefined, undefined, durationSec),
+      );
     },
 
-    submitReview(id, selectedOptionId, now = new Date()) {
-      return replaceRecord(id, (record) => recordReviewAttempt(record, selectedOptionId, now));
+    submitReview(id, selectedOptionId, now = new Date(), durationSec) {
+      return replaceRecord(id, (record) =>
+        recordReviewAttempt(record, selectedOptionId, now, undefined, undefined, durationSec),
+      );
     },
 
     ensureVariant(id, now = new Date()) {

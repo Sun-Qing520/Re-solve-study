@@ -207,7 +207,8 @@ function parseAttempt(value: unknown, templateId: string): PracticeAttempt | nul
   if (!isPlainObject(value)) {
     return null;
   }
-  const { id, selectedOptionId, isCorrect, kind, hintLevelUsed, answeredAt, variant } = value;
+  const { id, selectedOptionId, isCorrect, kind, hintLevelUsed, answeredAt, durationSec, variant } =
+    value;
   if (!isNonEmptyString(id) || !isOptionId(selectedOptionId) || typeof isCorrect !== 'boolean') {
     return null;
   }
@@ -218,8 +219,20 @@ function parseAttempt(value: unknown, templateId: string): PracticeAttempt | nul
   if (!isHintProgress(hintLevelUsed) || !isNonEmptyString(answeredAt)) {
     return null;
   }
+  if (durationSec !== undefined && !isCount(durationSec)) {
+    return null;
+  }
+  const durationField = durationSec !== undefined ? { durationSec } : {};
   if (variant === undefined) {
-    return { id, selectedOptionId, isCorrect, kind: parsedKind, hintLevelUsed, answeredAt };
+    return {
+      id,
+      selectedOptionId,
+      isCorrect,
+      kind: parsedKind,
+      hintLevelUsed,
+      answeredAt,
+      ...durationField,
+    };
   }
   const parsedVariant = parseVariantSnapshot(variant, templateId);
   if (!parsedVariant) {
@@ -232,6 +245,7 @@ function parseAttempt(value: unknown, templateId: string): PracticeAttempt | nul
     kind: parsedKind,
     hintLevelUsed,
     answeredAt,
+    ...durationField,
     variant: parsedVariant,
   };
 }
