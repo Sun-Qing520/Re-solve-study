@@ -86,6 +86,12 @@ export function TrialVariantDialog({
       footer={
         submitted ? (
           <>
+            <Button variant="secondary" onClick={onClose}>
+              关闭
+            </Button>
+            <Button variant={isCorrect ? 'primary' : 'secondary'} onClick={drawNext}>
+              换一道继续练
+            </Button>
             {!isCorrect ? (
               <Button
                 variant="primary"
@@ -97,12 +103,6 @@ export function TrialVariantDialog({
                 将本题记为错题
               </Button>
             ) : null}
-            <Button variant={isCorrect ? 'primary' : 'secondary'} onClick={drawNext}>
-              换一道继续练
-            </Button>
-            <Button variant="secondary" onClick={onClose}>
-              关闭
-            </Button>
           </>
         ) : (
           <>

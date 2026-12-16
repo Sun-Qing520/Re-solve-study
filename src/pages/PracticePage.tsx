@@ -422,14 +422,7 @@ export function PracticePage() {
 
         {taskActive ? (
           <div className="mt-5 space-y-2">
-            <div className="flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={submit}
-                className="inline-flex min-h-[46px] items-center justify-center border border-ink bg-ink px-6 text-[15px] font-medium text-paper hover:bg-ink/80 active:bg-ink/70"
-              >
-                {isReview ? '提交回测答案' : '提交答案'}
-              </button>
+            <div className="flex flex-wrap items-center justify-end gap-3">
               {canReroll ? (
                 <button
                   type="button"
@@ -439,8 +432,15 @@ export function PracticePage() {
                   换一道同型新变式重测
                 </button>
               ) : null}
+              <button
+                type="button"
+                onClick={submit}
+                className="inline-flex min-h-[46px] items-center justify-center border border-ink bg-ink px-6 text-[15px] font-medium text-paper hover:bg-ink/80 active:bg-ink/70"
+              >
+                {isReview ? '提交回测答案' : '提交答案'}
+              </button>
             </div>
-            <p className="hidden text-[12px] text-ink/40 sm:block">
+            <p className="hidden text-right text-[12px] text-ink/40 sm:block">
               快捷键：A–D / 1–4 选题 · Enter 提交
               {canReroll ? ' · N 换变式' : ''}
               {canUnlockHintNow ? ' · H 解锁提示' : ''}

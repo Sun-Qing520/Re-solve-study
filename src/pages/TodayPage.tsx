@@ -211,20 +211,7 @@ export function TodayPage() {
                 ? `已按你的「${bandConfig.rangeLabel} · ${bandConfig.title}」区间精准定制 ${matchedTotal} 道${DIFFICULTY_LABELS[bandConfig.targetDifficulty]}题（全库共 ${total} 题，做题时可随时切换难度）。`
                 : `系统从全部 ${total} 道高考物理高频题中出题，做题时界面无多余干扰；答对自动记住已会，答错一键加入错题本。`}
             </p>
-            <div className="mt-5 flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={() => setIntroOpen(true)}
-                className="inline-flex min-h-[48px] items-center justify-center border border-ink bg-ink px-6 text-[15px] font-medium text-paper hover:bg-ink/80 active:bg-ink/70"
-              >
-                开始做题 →
-              </button>
-              <Link
-                to="/bank"
-                className="inline-flex min-h-[48px] items-center justify-center border border-ink/30 bg-paper px-4 text-[15px] font-medium text-ink hover:border-ink hover:bg-mist"
-              >
-                先浏览全部 {total} 题
-              </Link>
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
               <button
                 type="button"
                 onClick={() => scoreStore.resetDecision()}
@@ -232,6 +219,21 @@ export function TodayPage() {
               >
                 <span className="note-underline">重新选择分数段</span>
               </button>
+              <div className="flex flex-wrap items-center justify-end gap-3">
+                <Link
+                  to="/bank"
+                  className="inline-flex min-h-[48px] items-center justify-center border border-ink/30 bg-paper px-4 text-[15px] font-medium text-ink hover:border-ink hover:bg-mist"
+                >
+                  先浏览全部 {total} 题
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setIntroOpen(true)}
+                  className="inline-flex min-h-[48px] items-center justify-center border border-ink bg-ink px-6 text-[15px] font-medium text-paper hover:bg-ink/80 active:bg-ink/70"
+                >
+                  开始做题 →
+                </button>
+              </div>
             </div>
           </section>
 

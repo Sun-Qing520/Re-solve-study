@@ -356,14 +356,7 @@ export function ScreenPage() {
 
           {!submitted ? (
             <div className="mt-6 space-y-2">
-              <div className="flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  onClick={submit}
-                  className="inline-flex min-h-[46px] items-center justify-center border border-ink bg-ink px-6 text-[15px] font-medium text-paper hover:bg-ink/80 active:bg-ink/70"
-                >
-                  提交答案
-                </button>
+              <div className="flex flex-wrap items-center justify-end gap-3">
                 <button
                   type="button"
                   onClick={nextQuestion}
@@ -372,8 +365,15 @@ export function ScreenPage() {
                 >
                   换一题
                 </button>
+                <button
+                  type="button"
+                  onClick={submit}
+                  className="inline-flex min-h-[46px] items-center justify-center border border-ink bg-ink px-6 text-[15px] font-medium text-paper hover:bg-ink/80 active:bg-ink/70"
+                >
+                  提交答案
+                </button>
               </div>
-              <p className="hidden text-[12px] text-ink/40 sm:block">
+              <p className="hidden text-right text-[12px] text-ink/40 sm:block">
                 快捷键：A–D / 1–4 选题 · Enter 提交或下一题 · N 换一题
               </p>
             </div>
@@ -387,14 +387,7 @@ export function ScreenPage() {
                   <p className="text-[13px] text-ink/50">
                     本题用时 {formatReadableDuration(elapsedSec)} · {durationPaceNote(elapsedSec)}
                   </p>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={nextQuestion}
-                      className="inline-flex min-h-[44px] items-center justify-center border border-ink bg-ink px-5 text-[15px] font-medium text-paper hover:bg-ink/80"
-                    >
-                      下一题 →
-                    </button>
+                  <div className="flex flex-wrap items-center justify-end gap-2">
                     <button
                       type="button"
                       onClick={() => {
@@ -405,6 +398,13 @@ export function ScreenPage() {
                       className="inline-flex min-h-[44px] items-center justify-center border border-ink/25 bg-paper px-4 text-[14px] text-ink/70 hover:border-ink hover:text-ink"
                     >
                       撤销已会
+                    </button>
+                    <button
+                      type="button"
+                      onClick={nextQuestion}
+                      className="inline-flex min-h-[44px] items-center justify-center border border-ink bg-ink px-5 text-[15px] font-medium text-paper hover:bg-ink/80"
+                    >
+                      下一题 →
                     </button>
                   </div>
                   <details>
@@ -441,20 +441,20 @@ export function ScreenPage() {
                   <p className="text-[14px] leading-6 text-ink/80">
                     <MathText text={activeQuestion.typicalErrorNote} />
                   </p>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={recordWrongAndDiagnose}
-                      className="inline-flex min-h-[44px] items-center justify-center border border-ink bg-ink px-5 text-[15px] font-medium text-paper hover:bg-ink/80"
-                    >
-                      加入错题本并定位错因 →
-                    </button>
+                  <div className="flex flex-wrap items-center justify-end gap-2">
                     <button
                       type="button"
                       onClick={nextQuestion}
                       className="inline-flex min-h-[44px] items-center justify-center border border-ink/30 bg-paper px-4 text-[14px] font-medium text-ink hover:border-ink hover:bg-mist"
                     >
                       下一题
+                    </button>
+                    <button
+                      type="button"
+                      onClick={recordWrongAndDiagnose}
+                      className="inline-flex min-h-[44px] items-center justify-center border border-ink bg-ink px-5 text-[15px] font-medium text-paper hover:bg-ink/80"
+                    >
+                      加入错题本并定位错因 →
                     </button>
                   </div>
                   <ol className="space-y-1.5 border-t border-ink/10 pt-3">

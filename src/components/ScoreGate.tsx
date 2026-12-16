@@ -117,18 +117,18 @@ export function ScoreGate({ initialBand = null, onSelectBand, onSkip }: ScoreGat
         <footer className="mt-7 flex flex-wrap items-center justify-between gap-4 border-t border-ink/15 pt-5">
           <button
             type="button"
-            onClick={() => onSelectBand(picked)}
-            className="inline-flex min-h-[48px] items-center justify-center border border-ink bg-ink px-7 text-[15px] font-medium text-paper hover:bg-ink/80 active:bg-ink/70"
-          >
-            按「{activeConfig.rangeLabel}」精准进入工作台 →
-          </button>
-
-          <button
-            type="button"
             onClick={onSkip}
             className="inline-flex min-h-[44px] items-center text-[14px] text-ink/55 hover:text-ink"
           >
             <span className="note-underline">暂不限定分数段，查看全部 {questionTemplates.length} 题</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onSelectBand(picked)}
+            className="inline-flex min-h-[48px] items-center justify-center border border-ink bg-ink px-7 text-[15px] font-medium text-paper hover:bg-ink/80 active:bg-ink/70"
+          >
+            按「{activeConfig.rangeLabel}」精准进入工作台 →
           </button>
         </footer>
       </main>
