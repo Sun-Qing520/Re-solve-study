@@ -3,6 +3,10 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AppNav } from './components/AppNav';
 import { PwaControls } from './components/PwaControls';
 import { QuickGuideDialog } from './components/QuickGuideDialog';
+import { ScoreBandDialog } from './components/ScoreBandDialog';
+import { ScoreGate } from './components/ScoreGate';
+import { useScoreProfile } from './hooks/useScoreProfile';
+import { DIFFICULTY_LABELS } from './types/difficulty';
 import { BankPage } from './pages/BankPage';
 import { PracticePage } from './pages/PracticePage';
 import { PrintHandoutPage } from './pages/PrintHandoutPage';
@@ -13,11 +17,23 @@ import { WrongBookPage } from './pages/WrongBookPage';
 
 export function App() {
   const [guideOpen, setGuideOpen] = useState(false);
+  const [scoreDialogOpen, setScoreDialogOpen] = useState(false);
+  const { band, decided, bandConfig, store: scoreStore } = useScoreProfile();
   const location = useLocation();
   const isFocusRoute =
     location.pathname.startsWith('/practice/') ||
     location.pathname === '/screen' ||
     location.pathname === '/print';
+
+  if (!decided) {
+    return (
+      <ScoreGate
+        initialBand={band}
+        onSelectBand={(nextBand) => scoreStore.selectBand(nextBand)}
+        onSkip={() => scoreStore.selectAllDifficulties()}
+      />
+    );
+  }
 
   if (isFocusRoute) {
     return (
@@ -64,6 +80,23 @@ export function App() {
                 </button>
               </div>
               <AppNav />
+              <div className="border-t border-ink/10 px-4 py-3 sm:px-6 lg:px-6 lg:py-4">
+                <div className="flex items-center justify-between gap-2 text-[12px] leading-5">
+                  <span className="font-kai text-ink/50">当前分数段</span>
+                  <button
+                    type="button"
+                    onClick={() => setScoreDialogOpen(true)}
+                    className="text-ink/70 hover:text-ink"
+                  >
+                    <span className="note-underline">切换</span>
+                  </button>
+                </div>
+                <p className="mt-1 text-[13px] font-medium leading-5 text-ink">
+                  {bandConfig
+                    ? `${bandConfig.rangeLabel} · ${DIFFICULTY_LABELS[bandConfig.targetDifficulty]}题`
+                    : '全部难度（未限定）'}
+                </p>
+              </div>
               <div className="lg:mt-auto">
                 <PwaControls />
                 <div className="hidden border-t border-ink/10 px-6 py-5 text-[12px] leading-5 text-ink/40 lg:block">
@@ -94,6 +127,13 @@ export function App() {
       </div>
 
       <QuickGuideDialog open={guideOpen} onClose={() => setGuideOpen(false)} />
+      <ScoreBandDialog
+        open={scoreDialogOpen}
+        currentBand={band}
+        onSelectBand={(nextBand) => scoreStore.selectBand(nextBand)}
+        onSelectAll={() => scoreStore.selectAllDifficulties()}
+        onClose={() => setScoreDialogOpen(false)}
+      />
     </div>
   );
 }

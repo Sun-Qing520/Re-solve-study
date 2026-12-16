@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import { ERROR_TYPE_LABELS, HINT_KIND_LABELS, VARIANT_KIND_LABELS } from '../data/labels';
+import { DIFFICULTY_LABELS } from '../types/difficulty';
 import type { QuestionTemplate } from '../types/question';
 import { MathText } from './MathText';
 import { QuestionDiagram } from './QuestionDiagram';
@@ -45,7 +46,9 @@ export function QuestionCard({
           <span className="min-w-0">
             <span className="block text-base font-medium leading-6 text-ink">{question.title}</span>
             <span className="mt-0.5 block text-[13px] leading-5 text-ink/50">
-              {question.module} · {question.knowledgePoint}
+              {question.module}
+              {question.difficulty ? ` · ${DIFFICULTY_LABELS[question.difficulty]}` : ''} ·{' '}
+              {question.knowledgePoint}
               {question.diagram ? ' · 含图' : ''}
               {recordedCount > 0 ? ` · 已录 ${recordedCount} 次` : ''}
               {recordedCount === 0 && screenedPassed ? ' · 初筛已会' : ''}

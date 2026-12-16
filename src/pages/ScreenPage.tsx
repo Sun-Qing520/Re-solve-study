@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { MathText } from '../components/MathText';
 import { QuestionDiagram } from '../components/QuestionDiagram';
 import { useQuestionBank } from '../hooks/useQuestionBank';
+import { useScoreProfile } from '../hooks/useScoreProfile';
 import { useScreening } from '../hooks/useScreening';
 import { useSolveShortcuts } from '../hooks/useSolveShortcuts';
 import { useSolveTimer } from '../hooks/useSolveTimer';
@@ -13,10 +14,16 @@ import {
   formatClockDuration,
   formatReadableDuration,
 } from '../lib/solveTimer';
+import {
+  DIFFICULTY_LABELS,
+  QUESTION_DIFFICULTIES,
+  type QuestionDifficulty,
+} from '../types/difficulty';
 import { PHYSICS_MODULES } from '../types/question';
 import type { OptionId, PhysicsModule } from '../types/question';
 
 type ModuleFilter = PhysicsModule | '全部';
+type DifficultyFilter = QuestionDifficulty | '全部';
 
 /**
  * 纯净全库 24 题摸底做题画面（/screen）：
@@ -26,6 +33,7 @@ export function ScreenPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { bank, total, moduleCounts } = useQuestionBank();
+  const { targetDifficulty } = useScoreProfile();
   const { records, store: wrongStore } = useWrongQuestions();
   const { passedSet, passedCount, store: screeningStore } = useScreening();
 
@@ -36,6 +44,9 @@ export function ScreenPage() {
       : '全部';
 
   const [moduleFilter, setModuleFilter] = useState<ModuleFilter>(initialModule);
+  const [difficultyFilter, setDifficultyFilter] = useState<DifficultyFilter>(
+    targetDifficulty ?? '全部',
+  );
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [selected, setSelected] = useState<OptionId | ''>('');
   const [submitted, setSubmitted] = useState(false);
@@ -52,8 +63,9 @@ export function ScreenPage() {
     () =>
       pickNextScreeningQuestion(bank, passedSet, recordedSet, {
         module: moduleFilter,
+        difficulty: difficultyFilter,
       }),
-    [bank, passedSet, recordedSet, moduleFilter],
+    [bank, passedSet, recordedSet, moduleFilter, difficultyFilter],
   );
 
   const activeQuestion = useMemo(() => {
@@ -68,6 +80,7 @@ export function ScreenPage() {
         (item) =>
           item.id === currentId &&
           (moduleFilter === '全部' || item.module === moduleFilter) &&
+          (difficultyFilter === '全部' || item.difficulty === difficultyFilter) &&
           !passedSet.has(item.id) &&
           !recordedSet.has(item.id),
       );
@@ -76,7 +89,16 @@ export function ScreenPage() {
       }
     }
     return pick.question;
-  }, [submitted, currentId, bank, moduleFilter, passedSet, recordedSet, pick.question]);
+  }, [
+    submitted,
+    currentId,
+    bank,
+    moduleFilter,
+    difficultyFilter,
+    passedSet,
+    recordedSet,
+    pick.question,
+  ]);
 
   function resetRound(nextQuestionId: string | null) {
     setCurrentId(nextQuestionId);
@@ -89,6 +111,16 @@ export function ScreenPage() {
     setModuleFilter(nextModule);
     const nextPick = pickNextScreeningQuestion(bank, passedSet, recordedSet, {
       module: nextModule,
+      difficulty: difficultyFilter,
+    });
+    resetRound(nextPick.question?.id ?? null);
+  }
+
+  function changeDifficulty(nextDifficulty: DifficultyFilter) {
+    setDifficultyFilter(nextDifficulty);
+    const nextPick = pickNextScreeningQuestion(bank, passedSet, recordedSet, {
+      module: moduleFilter,
+      difficulty: nextDifficulty,
     });
     resetRound(nextPick.question?.id ?? null);
   }
@@ -96,6 +128,7 @@ export function ScreenPage() {
   function nextQuestion() {
     const nextPick = pickNextScreeningQuestion(bank, passedSet, recordedSet, {
       module: moduleFilter,
+      difficulty: difficultyFilter,
       currentId: activeQuestion?.id ?? currentId,
     });
     resetRound(nextPick.question?.id ?? null);
@@ -185,6 +218,11 @@ export function ScreenPage() {
               </span>
               <span className="font-mono text-ink">{activeQuestion.id}</span>
               <span>{activeQuestion.module}</span>
+              {activeQuestion.difficulty ? (
+                <span className="border border-ink/20 px-1.5 py-0.5 text-[11px] text-ink/70">
+                  {DIFFICULTY_LABELS[activeQuestion.difficulty]}
+                </span>
+              ) : null}
             </>
           ) : null}
         </div>
@@ -201,6 +239,22 @@ export function ScreenPage() {
           <span className="tabular-nums text-ink/45">
             已会 {passedCount}/{total}
           </span>
+          <label className="inline-flex items-center">
+            <span className="sr-only">按难度筛选</span>
+            <select
+              value={difficultyFilter}
+              onChange={(event) => changeDifficulty(event.target.value as DifficultyFilter)}
+              aria-label="按难度筛选题目"
+              className="min-h-[36px] border border-ink/20 bg-paper px-2 text-[13px] text-ink focus:outline-none"
+            >
+              <option value="全部">全部难度</option>
+              {QUESTION_DIFFICULTIES.map((diff) => (
+                <option key={diff} value={diff}>
+                  {DIFFICULTY_LABELS[diff]}题
+                </option>
+              ))}
+            </select>
+          </label>
           <label className="inline-flex items-center">
             <span className="sr-only">按模块筛选</span>
             <select

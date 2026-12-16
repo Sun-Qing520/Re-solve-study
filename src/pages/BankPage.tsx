@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { DemoBadge } from '../components/DemoBadge';
 import { MathText } from '../components/MathText';
@@ -7,8 +7,14 @@ import { RecordWrongDialog } from '../components/RecordWrongDialog';
 import { TrialVariantDialog } from '../components/TrialVariantDialog';
 import { AsideBlock, PageHeading, WorkbenchPage } from '../components/Workbench';
 import { ERROR_TYPE_LABELS } from '../data/labels';
+import {
+  DIFFICULTY_LABELS,
+  QUESTION_DIFFICULTIES,
+  type QuestionDifficulty,
+} from '../types/difficulty';
 import { ERROR_TYPES, QUESTION_BANK_NOTICE, type ErrorType, type PhysicsModule, type QuestionTemplate } from '../types/question';
 import { useQuestionBank } from '../hooks/useQuestionBank';
+import { useScoreProfile } from '../hooks/useScoreProfile';
 import { useScreening } from '../hooks/useScreening';
 import { useWrongQuestions } from '../hooks/useWrongQuestions';
 import { filterQuestionBank, variantCoverage } from '../lib/questionFilter';
@@ -16,9 +22,11 @@ import { isVariantTemplateId } from '../lib/variants/index';
 
 type ModuleFilter = PhysicsModule | '全部';
 type ErrorFilter = ErrorType | '全部';
+type DifficultyFilter = QuestionDifficulty | '全部';
 
 export function BankPage() {
   const { bank, total, moduleCounts } = useQuestionBank();
+  const { targetDifficulty } = useScoreProfile();
   const { records } = useWrongQuestions();
   const { passedSet, passedCount } = useScreening();
   const [searchParams] = useSearchParams();
@@ -30,7 +38,16 @@ export function BankPage() {
   const [filter, setFilter] = useState<ModuleFilter>('全部');
   const [keyword, setKeyword] = useState('');
   const [errorFilter, setErrorFilter] = useState<ErrorFilter>('全部');
+  const [difficultyFilter, setDifficultyFilter] = useState<DifficultyFilter>(
+    requestedOpen ? '全部' : (targetDifficulty ?? '全部'),
+  );
   const [diagramOnly, setDiagramOnly] = useState(false);
+
+  useEffect(() => {
+    if (!requestedOpen) {
+      setDifficultyFilter(targetDifficulty ?? '全部');
+    }
+  }, [targetDifficulty, requestedOpen]);
   const [openId, setOpenId] = useState<string | null>(initialOpen);
   const [recordQuestion, setRecordQuestion] = useState<QuestionTemplate | null>(null);
   const [recordOpen, setRecordOpen] = useState(false);
@@ -44,9 +61,10 @@ export function BankPage() {
         module: filter,
         keyword,
         errorType: errorFilter,
+        difficulty: difficultyFilter,
         diagramOnly,
       }),
-    [bank, filter, keyword, errorFilter, diagramOnly],
+    [bank, filter, keyword, errorFilter, difficultyFilter, diagramOnly],
   );
   const diagramCount = useMemo(() => bank.filter((q) => Boolean(q.diagram)).length, [bank]);
   const coverage = useMemo(() => variantCoverage(bank, isVariantTemplateId), [bank]);
@@ -58,6 +76,7 @@ export function BankPage() {
 
   const filterSummary = [
     filter,
+    difficultyFilter !== '全部' ? `${DIFFICULTY_LABELS[difficultyFilter]}难度` : null,
     errorFilter !== '全部' ? ERROR_TYPE_LABELS[errorFilter] : null,
     diagramOnly ? '仅图片题' : null,
     keyword.trim() !== '' ? `关键词「${keyword.trim()}」` : null,
@@ -155,6 +174,22 @@ export function BankPage() {
             aria-label="按题号、标题或知识点搜索题模型"
             className="min-w-0 flex-1 bg-transparent text-[15px] leading-6 text-ink placeholder:text-ink/35 focus:outline-none"
           />
+        </label>
+        <label className="flex min-h-[44px] items-center gap-2 border border-ink/25 bg-paper px-3">
+          <span className="font-kai text-[13px] text-ink/50">难度</span>
+          <select
+            value={difficultyFilter}
+            onChange={(event) => setDifficultyFilter(event.target.value as DifficultyFilter)}
+            aria-label="按难度筛选题模型"
+            className="min-h-[44px] bg-transparent text-[15px] leading-6 text-ink focus:outline-none"
+          >
+            <option value="全部">全部难度</option>
+            {QUESTION_DIFFICULTIES.map((diff) => (
+              <option key={diff} value={diff}>
+                {DIFFICULTY_LABELS[diff]}题
+              </option>
+            ))}
+          </select>
         </label>
         <label className="flex min-h-[44px] items-center gap-2 border border-ink/25 bg-paper px-3">
           <span className="font-kai text-[13px] text-ink/50">错因</span>

@@ -10,7 +10,9 @@ import { WRONG_QUESTION_STATUS_LABELS } from '../data/labels';
 import { findQuestionById } from '../data/questions';
 import { useNow } from '../hooks/useNow';
 import { useQuestionBank } from '../hooks/useQuestionBank';
+import { useScoreProfile } from '../hooks/useScoreProfile';
 import { useScreening } from '../hooks/useScreening';
+import { DIFFICULTY_LABELS } from '../types/difficulty';
 import { useWrongQuestions } from '../hooks/useWrongQuestions';
 import { listActionableTasks, workflowStages } from '../lib/onboarding';
 import { reviewStageLabel } from '../lib/reviewSchedule';
@@ -28,8 +30,12 @@ function formatDueTime(iso: string | null): string {
 
 export function TodayPage() {
   const navigate = useNavigate();
-  const { total, moduleCounts } = useQuestionBank();
+  const { bank, total, moduleCounts } = useQuestionBank();
+  const { bandConfig, targetDifficulty, store: scoreStore } = useScoreProfile();
   const { records, store } = useWrongQuestions();
+  const matchedTotal = targetDifficulty
+    ? bank.filter((q) => q.difficulty === targetDifficulty).length
+    : total;
   const { passedCount } = useScreening();
   const now = useNow();
   const [announcement, setAnnouncement] = useState<string | null>(null);
@@ -201,7 +207,9 @@ export function TodayPage() {
               ) : null}
             </div>
             <p className="mt-2 text-[15px] leading-7 text-ink/65">
-              系统从全部 {total} 道高考物理高频题中出题，做题时界面无多余干扰；答对自动记住已会，答错一键加入错题本。
+              {bandConfig
+                ? `已按你的「${bandConfig.rangeLabel} · ${bandConfig.title}」区间精准定制 ${matchedTotal} 道${DIFFICULTY_LABELS[bandConfig.targetDifficulty]}题（全库共 ${total} 题，做题时可随时切换难度）。`
+                : `系统从全部 ${total} 道高考物理高频题中出题，做题时界面无多余干扰；答对自动记住已会，答错一键加入错题本。`}
             </p>
             <div className="mt-5 flex flex-wrap items-center gap-3">
               <button
@@ -217,6 +225,13 @@ export function TodayPage() {
               >
                 先浏览全部 {total} 题
               </Link>
+              <button
+                type="button"
+                onClick={() => scoreStore.resetDecision()}
+                className="inline-flex min-h-[44px] items-center text-[13px] text-ink/55 hover:text-ink"
+              >
+                <span className="note-underline">重新选择分数段</span>
+              </button>
             </div>
           </section>
 
