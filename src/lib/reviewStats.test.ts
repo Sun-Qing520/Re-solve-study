@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AttemptKind, WrongQuestion } from '../types/wrongQuestion';
+import { questionTemplates } from '../data/questions';
 import {
   countByStatus,
   emptyStatusCounts,
@@ -12,6 +13,9 @@ import {
   sortByUpdatedDesc,
   summarizeAttemptKinds,
   summarizeAttempts,
+  summarizeErrorTypes,
+  summarizeModuleMastery,
+  topRecurrentRecords,
 } from './reviewStats';
 
 function record(overrides: Partial<WrongQuestion>): WrongQuestion {
@@ -245,5 +249,101 @@ describe('阶段 3 统计口径', () => {
     });
     const entries = recentAttemptEntries([broken, OVERDUE]);
     expect(entries.map((entry) => entry.record.id)).toEqual(['wq-broken-time', 'wq-overdue']);
+  });
+});
+
+describe('薄弱项复盘统计（v0.4.0）', () => {
+  it('按状态与物理模块联合筛选错题', () => {
+    const elec = record({ id: 'wq-elec', templateId: 'T08', status: 'needs_practice' });
+    const mech = record({ id: 'wq-mech', templateId: 'T01', status: 'needs_practice' });
+    const mechMastered = record({ id: 'wq-mech-m', templateId: 'T02', status: 'mastered' });
+
+    expect(filterRecords([elec, mech, mechMastered], 'all', '力学').map((r) => r.id)).toEqual([
+      'wq-mech',
+      'wq-mech-m',
+    ]);
+    expect(
+      filterRecords([elec, mech, mechMastered], 'needs_practice', '电磁学').map((r) => r.id),
+    ).toEqual(['wq-elec']);
+  });
+
+  it('统计 6 大错因分布、未定位数量与最高频错因', () => {
+    const r1 = record({
+      id: 'e1',
+      selfReportedErrorType: 'process_omission',
+      status: 'needs_practice',
+      recurrenceCount: 2,
+    });
+    const r2 = record({
+      id: 'e2',
+      selfReportedErrorType: 'process_omission',
+      status: 'mastered',
+      recurrenceCount: 0,
+    });
+    const r3 = record({
+      id: 'e3',
+      selfReportedErrorType: 'law_condition',
+      status: 'waiting_review',
+      recurrenceCount: 1,
+    });
+    const r4 = record({
+      id: 'e4',
+      selfReportedErrorType: null,
+      status: 'needs_diagnosis',
+    });
+
+    const profile = summarizeErrorTypes([r1, r2, r3, r4]);
+    expect(profile.diagnosedCount).toBe(3);
+    expect(profile.undiagnosedCount).toBe(1);
+    expect(profile.topErrorType).toBe('process_omission');
+    expect(profile.items[0]).toMatchObject({
+      errorType: 'process_omission',
+      count: 2,
+      activeCount: 1,
+      recurrenceTotal: 2,
+    });
+    expect(profile.items[0]?.share).toBeCloseTo(2 / 3);
+  });
+
+  it('按 5 大物理模块汇总初筛已会、错题已掌握、攻克中与未筛查数', () => {
+    const mechActive = record({
+      id: 'm1',
+      templateId: 'T01',
+      status: 'needs_practice',
+      recurrenceCount: 2,
+    });
+    const mechMastered = record({
+      id: 'm2',
+      templateId: 'T02',
+      status: 'mastered',
+      recurrenceCount: 1,
+    });
+    const summary = summarizeModuleMastery(
+      questionTemplates,
+      [mechActive, mechMastered],
+      ['T03', 'T01'],
+    );
+
+    const mechanics = summary.find((item) => item.module === '力学');
+    expect(mechanics).toBeDefined();
+    expect(mechanics?.inProgressWrong).toBe(1);
+    expect(mechanics?.masteredWrong).toBe(1);
+    expect(mechanics?.screenedPassed).toBe(1);
+    expect(mechanics?.recurrenceTotal).toBe(3);
+    expect(
+      (mechanics?.screenedPassed ?? 0) +
+        (mechanics?.masteredWrong ?? 0) +
+        (mechanics?.inProgressWrong ?? 0) +
+        (mechanics?.unscreened ?? 0),
+    ).toBe(mechanics?.bankTotal);
+  });
+
+  it('高频复发清单按复发次数降序排列并忽略 0 次复发', () => {
+    const a = record({ id: 'a', recurrenceCount: 1, updatedAt: hoursFromBase(-1) });
+    const b = record({ id: 'b', recurrenceCount: 3, updatedAt: hoursFromBase(-5) });
+    const c = record({ id: 'c', recurrenceCount: 0, updatedAt: hoursFromBase(0) });
+    const d = record({ id: 'd', recurrenceCount: 3, updatedAt: hoursFromBase(-2) });
+
+    expect(topRecurrentRecords([a, b, c, d], 2).map((r) => r.id)).toEqual(['d', 'b']);
   });
 });

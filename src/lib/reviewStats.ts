@@ -1,3 +1,6 @@
+import { findQuestionById } from '../data/questions';
+import { ERROR_TYPES, PHYSICS_MODULES } from '../types/question';
+import type { ErrorType, PhysicsModule, QuestionTemplate } from '../types/question';
 import { WRONG_QUESTION_STATUSES } from '../types/wrongQuestion';
 import type { PracticeAttempt, WrongQuestion, WrongQuestionStatus } from '../types/wrongQuestion';
 import { bucketByDue } from './reviewSchedule';
@@ -37,9 +40,14 @@ export function sortByUpdatedDesc(records: readonly WrongQuestion[]): WrongQuest
 export function filterRecords(
   records: readonly WrongQuestion[],
   filter: WrongQuestionFilter,
+  moduleFilter: PhysicsModule | 'all' = 'all',
 ): WrongQuestion[] {
-  const visible = filter === 'all' ? records : records.filter((record) => record.status === filter);
-  return sortByUpdatedDesc(visible);
+  const byStatus = filter === 'all' ? records : records.filter((record) => record.status === filter);
+  const byModule =
+    moduleFilter === 'all'
+      ? byStatus
+      : byStatus.filter((record) => findQuestionById(record.templateId)?.module === moduleFilter);
+  return sortByUpdatedDesc(byModule);
 }
 
 export interface AttemptSummary {
@@ -175,4 +183,168 @@ export function recentAttemptEntries(
     .sort((a, b) => b.time - a.time)
     .slice(0, limit)
     .map(({ record, attempt }) => ({ record, attempt }));
+}
+
+export interface ErrorTypeSummary {
+  readonly errorType: ErrorType;
+  readonly count: number;
+  /** 占已定位错题数的比例（0..1）；无已定位错题时为 0。 */
+  readonly share: number;
+  /** 尚未掌握的条数。 */
+  readonly activeCount: number;
+  /** 归类为该错因的累计复发次数。 */
+  readonly recurrenceTotal: number;
+}
+
+export interface ErrorTypeProfile {
+  readonly items: readonly ErrorTypeSummary[];
+  readonly diagnosedCount: number;
+  readonly undiagnosedCount: number;
+  readonly topErrorType: ErrorType | null;
+}
+
+/** 汇总 6 大错因分布与复发情况，按出现次数降序（其次按复发次数降序）。 */
+export function summarizeErrorTypes(records: readonly WrongQuestion[]): ErrorTypeProfile {
+  const map = new Map<ErrorType, { count: number; activeCount: number; recurrenceTotal: number }>();
+  for (const type of ERROR_TYPES) {
+    map.set(type, { count: 0, activeCount: 0, recurrenceTotal: 0 });
+  }
+
+  let diagnosedCount = 0;
+  let undiagnosedCount = 0;
+  for (const record of records) {
+    if (!record.selfReportedErrorType) {
+      undiagnosedCount += 1;
+      continue;
+    }
+    const bucket = map.get(record.selfReportedErrorType);
+    if (!bucket) {
+      undiagnosedCount += 1;
+      continue;
+    }
+    diagnosedCount += 1;
+    bucket.count += 1;
+    if (record.status !== 'mastered') {
+      bucket.activeCount += 1;
+    }
+    bucket.recurrenceTotal += record.recurrenceCount;
+  }
+
+  const items: ErrorTypeSummary[] = ERROR_TYPES.map((errorType) => {
+    const bucket = map.get(errorType)!;
+    return {
+      errorType,
+      count: bucket.count,
+      share: diagnosedCount > 0 ? bucket.count / diagnosedCount : 0,
+      activeCount: bucket.activeCount,
+      recurrenceTotal: bucket.recurrenceTotal,
+    };
+  }).sort((a, b) => {
+    if (b.count !== a.count) {
+      return b.count - a.count;
+    }
+    return b.recurrenceTotal - a.recurrenceTotal;
+  });
+
+  const topErrorType = items[0] && items[0].count > 0 ? items[0].errorType : null;
+  return { items, diagnosedCount, undiagnosedCount, topErrorType };
+}
+
+export interface ModuleMasteryEntry {
+  readonly module: PhysicsModule;
+  readonly bankTotal: number;
+  /** 摸底初筛已会且未录错的题模型数。 */
+  readonly screenedPassed: number;
+  /** 错题本中已掌握的唯一题模型数。 */
+  readonly masteredWrong: number;
+  /** 错题本中仍在攻克（待定位/待复训/待回测）的唯一题模型数。 */
+  readonly inProgressWrong: number;
+  /** 既未摸底初筛已会也未录错的题模型数。 */
+  readonly unscreened: number;
+  /** 该模块在错题本中的总记录条数（可能含同模型多条记录）。 */
+  readonly wrongRecordCount: number;
+  /** 该模块累计复发次数。 */
+  readonly recurrenceTotal: number;
+  /** 已掌握率 = (初筛已会 + 错题已掌握) / 模块总题数。 */
+  readonly masteryRate: number;
+}
+
+/** 按 5 大物理模块汇总题模型掌握进度与薄弱热点。 */
+export function summarizeModuleMastery(
+  bank: readonly QuestionTemplate[],
+  records: readonly WrongQuestion[],
+  passedIds: readonly string[],
+): readonly ModuleMasteryEntry[] {
+  const passedSet = new Set(passedIds);
+  const recordsByTemplate = new Map<string, WrongQuestion[]>();
+  for (const record of records) {
+    const list = recordsByTemplate.get(record.templateId);
+    if (list) {
+      list.push(record);
+    } else {
+      recordsByTemplate.set(record.templateId, [record]);
+    }
+  }
+
+  return PHYSICS_MODULES.map((module) => {
+    const moduleQuestions = bank.filter((q) => q.module === module);
+    let screenedPassed = 0;
+    let masteredWrong = 0;
+    let inProgressWrong = 0;
+    let unscreened = 0;
+    let wrongRecordCount = 0;
+    let recurrenceTotal = 0;
+
+    for (const q of moduleQuestions) {
+      const qRecords = recordsByTemplate.get(q.id) ?? [];
+      wrongRecordCount += qRecords.length;
+      for (const r of qRecords) {
+        recurrenceTotal += r.recurrenceCount;
+      }
+
+      if (qRecords.length > 0) {
+        const hasActive = qRecords.some((r) => r.status !== 'mastered');
+        if (hasActive) {
+          inProgressWrong += 1;
+        } else {
+          masteredWrong += 1;
+        }
+      } else if (passedSet.has(q.id)) {
+        screenedPassed += 1;
+      } else {
+        unscreened += 1;
+      }
+    }
+
+    const bankTotal = moduleQuestions.length;
+    const masteryRate = bankTotal > 0 ? (screenedPassed + masteredWrong) / bankTotal : 0;
+
+    return {
+      module,
+      bankTotal,
+      screenedPassed,
+      masteredWrong,
+      inProgressWrong,
+      unscreened,
+      wrongRecordCount,
+      recurrenceTotal,
+      masteryRate,
+    };
+  });
+}
+
+/** 高频复发错题榜：仅保留 recurrenceCount > 0 的记录，按复发次数降序、更新时间倒序排列。 */
+export function topRecurrentRecords(
+  records: readonly WrongQuestion[],
+  limit = 5,
+): readonly WrongQuestion[] {
+  return records
+    .filter((record) => record.recurrenceCount > 0)
+    .sort((a, b) => {
+      if (b.recurrenceCount !== a.recurrenceCount) {
+        return b.recurrenceCount - a.recurrenceCount;
+      }
+      return b.updatedAt.localeCompare(a.updatedAt);
+    })
+    .slice(0, limit);
 }

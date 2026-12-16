@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { MathText } from '../components/MathText';
 import { useQuestionBank } from '../hooks/useQuestionBank';
 import { useScreening } from '../hooks/useScreening';
@@ -12,6 +12,7 @@ import {
   formatClockDuration,
   formatReadableDuration,
 } from '../lib/solveTimer';
+import { PHYSICS_MODULES } from '../types/question';
 import type { OptionId, PhysicsModule } from '../types/question';
 
 type ModuleFilter = PhysicsModule | '全部';
@@ -22,11 +23,18 @@ type ModuleFilter = PhysicsModule | '全部';
  */
 export function ScreenPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { bank, total, moduleCounts } = useQuestionBank();
   const { records, store: wrongStore } = useWrongQuestions();
   const { passedSet, passedCount, store: screeningStore } = useScreening();
 
-  const [moduleFilter, setModuleFilter] = useState<ModuleFilter>('全部');
+  const initialModuleParam = searchParams.get('module');
+  const initialModule: ModuleFilter =
+    initialModuleParam && (PHYSICS_MODULES as readonly string[]).includes(initialModuleParam)
+      ? (initialModuleParam as PhysicsModule)
+      : '全部';
+
+  const [moduleFilter, setModuleFilter] = useState<ModuleFilter>(initialModule);
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [selected, setSelected] = useState<OptionId | ''>('');
   const [submitted, setSubmitted] = useState(false);
