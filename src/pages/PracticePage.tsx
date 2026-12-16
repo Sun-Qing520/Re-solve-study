@@ -18,7 +18,14 @@ import {
   variantModeLabel,
 } from '../lib/variantFlow';
 import { pickNextActionableTask } from '../lib/onboarding';
+import {
+  durationPaceNote,
+  formatClockDuration,
+  formatReadableDuration,
+} from '../lib/solveTimer';
 import { useNow } from '../hooks/useNow';
+import { useSolveShortcuts } from '../hooks/useSolveShortcuts';
+import { useSolveTimer } from '../hooks/useSolveTimer';
 import { useWrongQuestions } from '../hooks/useWrongQuestions';
 import type { OptionId } from '../types/question';
 import { MathText } from '../components/MathText';
@@ -51,6 +58,75 @@ export function PracticePage() {
   const record = records.find((item) => item.id === recordId);
   const now = useNow();
   const taskActive = record ? isTaskActive(record, now) : false;
+  const timerResetKey = record
+    ? `${record.id}:${record.attempts.length}:${record.activeVariant?.seed ?? 'orig'}`
+    : 'none';
+  const elapsedSec = useSolveTimer(timerResetKey, taskActive);
+
+  const isReviewMode = record?.status === 'waiting_review';
+  const canRerollNow = record ? canStartNextVariant(record) : false;
+  const canUnlockHintNow = record ? canUnlockNextHint(record) : false;
+  const nextTaskNow =
+    record && !taskActive ? pickNextActionableTask(records, now, record.id) : null;
+  const lastAttemptNow = record ? record.attempts[record.attempts.length - 1] : undefined;
+
+  const submitAnswer = () => {
+    if (!record) {
+      return;
+    }
+    if (!selected) {
+      setFeedback('请先选择一个选项再提交。');
+      return;
+    }
+    const result = isReviewMode
+      ? store.submitReview(record.id, selected, undefined, elapsedSec)
+      : store.submitAttempt(record.id, selected, undefined, elapsedSec);
+    if (!result.ok) {
+      setFeedback(result.message ?? '提交失败，请重试。');
+      return;
+    }
+    setFeedback(null);
+    setSelected('');
+  };
+
+  const rerollVariant = () => {
+    if (!record) {
+      return;
+    }
+    const result = store.nextVariant(record.id);
+    if (!result.ok) {
+      setFeedback(result.message ?? '换新变式失败，请重试。');
+      return;
+    }
+    setFeedback(null);
+    setSelected('');
+  };
+
+  useSolveShortcuts((action) => {
+    if (!record) {
+      return;
+    }
+    if (action.type === 'select' && taskActive) {
+      setSelected(action.optionId);
+      setFeedback(null);
+      return;
+    }
+    if (action.type === 'submit_or_next') {
+      if (taskActive) {
+        submitAnswer();
+      } else if (lastAttemptNow?.isCorrect && nextTaskNow) {
+        navigate(nextTaskNow.to);
+      }
+      return;
+    }
+    if (action.type === 'next_question' && taskActive && canRerollNow) {
+      rerollVariant();
+      return;
+    }
+    if (action.type === 'unlock_hint' && canUnlockHintNow) {
+      store.unlockHint(record.id);
+    }
+  }, Boolean(record));
 
   useEffect(() => {
     setSelected('');
@@ -138,31 +214,8 @@ export function PracticePage() {
       ? `第 ${record.reviewStage + 1} 次回测`
       : '复训练习';
 
-  const submit = () => {
-    if (!selected) {
-      setFeedback('请先选择一个选项再提交。');
-      return;
-    }
-    const result = isReview
-      ? store.submitReview(record.id, selected)
-      : store.submitAttempt(record.id, selected);
-    if (!result.ok) {
-      setFeedback(result.message ?? '提交失败，请重试。');
-      return;
-    }
-    setFeedback(null);
-    setSelected('');
-  };
-
-  const reroll = () => {
-    const result = store.nextVariant(record.id);
-    if (!result.ok) {
-      setFeedback(result.message ?? '换新变式失败，请重试。');
-      return;
-    }
-    setFeedback(null);
-    setSelected('');
-  };
+  const submit = submitAnswer;
+  const reroll = rerollVariant;
 
   return (
     <div>
@@ -187,14 +240,24 @@ export function PracticePage() {
             ) : null}
           </p>
         </div>
-        <button
-          type="button"
-          aria-expanded={showMeta}
-          onClick={() => setShowMeta((prev) => !prev)}
-          className="inline-flex min-h-[44px] shrink-0 items-center text-[13px] text-ink/50 hover:text-ink"
-        >
-          <span className="note-underline">{showMeta ? '收起详情' : '任务详情'}</span>
-        </button>
+        <div className="flex shrink-0 items-center gap-3">
+          {taskActive ? (
+            <span
+              aria-label={`本题已用时 ${formatReadableDuration(elapsedSec)}`}
+              className="font-mono text-[13px] tabular-nums text-ink/40"
+            >
+              {formatClockDuration(elapsedSec)}
+            </span>
+          ) : null}
+          <button
+            type="button"
+            aria-expanded={showMeta}
+            onClick={() => setShowMeta((prev) => !prev)}
+            className="inline-flex min-h-[44px] shrink-0 items-center text-[13px] text-ink/50 hover:text-ink"
+          >
+            <span className="note-underline">{showMeta ? '收起详情' : '任务详情'}</span>
+          </button>
+        </div>
       </header>
 
       {showMeta ? (
@@ -355,23 +418,30 @@ export function PracticePage() {
         ) : null}
 
         {taskActive ? (
-          <div className="mt-5 flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={submit}
-              className="inline-flex min-h-[46px] items-center justify-center border border-ink bg-ink px-6 text-[15px] font-medium text-paper hover:bg-ink/80 active:bg-ink/70"
-            >
-              {isReview ? '提交回测答案' : '提交答案'}
-            </button>
-            {canReroll ? (
+          <div className="mt-5 space-y-2">
+            <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
-                onClick={reroll}
-                className="inline-flex min-h-[46px] items-center justify-center border border-ink/30 px-4 text-[15px] font-medium text-ink hover:border-ink hover:bg-mist"
+                onClick={submit}
+                className="inline-flex min-h-[46px] items-center justify-center border border-ink bg-ink px-6 text-[15px] font-medium text-paper hover:bg-ink/80 active:bg-ink/70"
               >
-                换一道同型新变式重测
+                {isReview ? '提交回测答案' : '提交答案'}
               </button>
-            ) : null}
+              {canReroll ? (
+                <button
+                  type="button"
+                  onClick={reroll}
+                  className="inline-flex min-h-[46px] items-center justify-center border border-ink/30 px-4 text-[15px] font-medium text-ink hover:border-ink hover:bg-mist"
+                >
+                  换一道同型新变式重测
+                </button>
+              ) : null}
+            </div>
+            <p className="hidden text-[12px] text-ink/40 sm:block">
+              快捷键：A–D / 1–4 选题 · Enter 提交
+              {canReroll ? ' · N 换变式' : ''}
+              {canUnlockHintNow ? ' · H 解锁提示' : ''}
+            </p>
           </div>
         ) : null}
       </fieldset>
@@ -390,6 +460,12 @@ export function PracticePage() {
             >
               {lastAttempt.isCorrect ? '✓ 答对' : '× 答错'}
             </span>
+            {lastAttempt.durationSec !== undefined ? (
+              <span className="text-[13px] text-ink/50">
+                用时 {formatReadableDuration(lastAttempt.durationSec)} ·{' '}
+                {durationPaceNote(lastAttempt.durationSec)}
+              </span>
+            ) : null}
           </div>
           <p className="mt-2 text-base leading-7 text-ink/80">
             你选 {lastAttempt.selectedOptionId}；正确答案：{lastView.correctOptionId}（
@@ -565,6 +641,9 @@ export function PracticePage() {
                   {attempt.kind === 'review'
                     ? '回测未使用提示'
                     : `提交前已解锁 ${attempt.hintLevelUsed} 级提示`}
+                  {attempt.durationSec !== undefined
+                    ? `；用时 ${formatReadableDuration(attempt.durationSec)}`
+                    : ''}
                 </p>
               </li>
             ))}

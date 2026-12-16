@@ -3,8 +3,15 @@ import { Link, useNavigate } from 'react-router-dom';
 import { MathText } from '../components/MathText';
 import { useQuestionBank } from '../hooks/useQuestionBank';
 import { useScreening } from '../hooks/useScreening';
+import { useSolveShortcuts } from '../hooks/useSolveShortcuts';
+import { useSolveTimer } from '../hooks/useSolveTimer';
 import { useWrongQuestions } from '../hooks/useWrongQuestions';
 import { pickNextScreeningQuestion } from '../lib/screeningStore';
+import {
+  durationPaceNote,
+  formatClockDuration,
+  formatReadableDuration,
+} from '../lib/solveTimer';
 import type { OptionId, PhysicsModule } from '../types/question';
 
 type ModuleFilter = PhysicsModule | '全部';
@@ -125,6 +132,33 @@ export function ScreenPage() {
     activeQuestion?.options.find((option) => option.id === activeQuestion.correctOptionId)?.text ??
     '';
 
+  const timerResetKey = activeQuestion ? `${activeQuestion.id}:${moduleFilter}` : 'done';
+  const elapsedSec = useSolveTimer(timerResetKey, Boolean(activeQuestion) && !submitted);
+
+  useSolveShortcuts((action) => {
+    if (!activeQuestion) {
+      return;
+    }
+    if (action.type === 'select' && !submitted) {
+      setSelected(action.optionId);
+      setFeedback(null);
+      return;
+    }
+    if (action.type === 'submit_or_next') {
+      if (!submitted) {
+        submit();
+      } else if (isCorrect) {
+        nextQuestion();
+      }
+      return;
+    }
+    if (action.type === 'next_question') {
+      if (submitted || pick.remainingCount > 1) {
+        nextQuestion();
+      }
+    }
+  });
+
   return (
     <div>
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-ink/15 pb-3 text-[13px] text-ink/55">
@@ -147,6 +181,14 @@ export function ScreenPage() {
         </div>
 
         <div className="flex items-center gap-3">
+          {activeQuestion ? (
+            <span
+              aria-label={`本题已用时 ${formatReadableDuration(elapsedSec)}`}
+              className="font-mono tabular-nums text-ink/40"
+            >
+              {formatClockDuration(elapsedSec)}
+            </span>
+          ) : null}
           <span className="tabular-nums text-ink/45">
             已会 {passedCount}/{total}
           </span>
@@ -249,22 +291,27 @@ export function ScreenPage() {
           ) : null}
 
           {!submitted ? (
-            <div className="mt-6 flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={submit}
-                className="inline-flex min-h-[46px] items-center justify-center border border-ink bg-ink px-6 text-[15px] font-medium text-paper hover:bg-ink/80 active:bg-ink/70"
-              >
-                提交答案
-              </button>
-              <button
-                type="button"
-                onClick={nextQuestion}
-                disabled={pick.remainingCount <= 1}
-                className="inline-flex min-h-[46px] items-center justify-center border border-ink/30 bg-paper px-4 text-[15px] font-medium text-ink hover:border-ink hover:bg-mist disabled:cursor-not-allowed disabled:border-ink/15 disabled:text-ink/35"
-              >
-                换一题
-              </button>
+            <div className="mt-6 space-y-2">
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={submit}
+                  className="inline-flex min-h-[46px] items-center justify-center border border-ink bg-ink px-6 text-[15px] font-medium text-paper hover:bg-ink/80 active:bg-ink/70"
+                >
+                  提交答案
+                </button>
+                <button
+                  type="button"
+                  onClick={nextQuestion}
+                  disabled={pick.remainingCount <= 1}
+                  className="inline-flex min-h-[46px] items-center justify-center border border-ink/30 bg-paper px-4 text-[15px] font-medium text-ink hover:border-ink hover:bg-mist disabled:cursor-not-allowed disabled:border-ink/15 disabled:text-ink/35"
+                >
+                  换一题
+                </button>
+              </div>
+              <p className="hidden text-[12px] text-ink/40 sm:block">
+                快捷键：A–D / 1–4 选题 · Enter 提交或下一题 · N 换一题
+              </p>
             </div>
           ) : (
             <div className="mt-7 space-y-4 border-t-2 border-ink pt-4">
@@ -272,6 +319,9 @@ export function ScreenPage() {
                 <>
                   <p className="text-[15px] font-semibold leading-7 text-ink">
                     ✓ 答对了，已记为「已会」（{passedCount}/{total}）
+                  </p>
+                  <p className="text-[13px] text-ink/50">
+                    本题用时 {formatReadableDuration(elapsedSec)} · {durationPaceNote(elapsedSec)}
                   </p>
                   <div className="flex flex-wrap items-center gap-2">
                     <button
@@ -320,6 +370,9 @@ export function ScreenPage() {
                       正确答案：{activeQuestion.correctOptionId}（
                       <MathText text={correctText} />）
                     </span>
+                  </p>
+                  <p className="text-[13px] text-ink/50">
+                    本题用时 {formatReadableDuration(elapsedSec)} · {durationPaceNote(elapsedSec)}
                   </p>
                   <p className="text-[14px] leading-6 text-ink/80">
                     <MathText text={activeQuestion.typicalErrorNote} />
