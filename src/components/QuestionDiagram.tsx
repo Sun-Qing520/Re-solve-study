@@ -86,7 +86,7 @@ function VtGraphSvg({ data, arrowId }: { readonly data: VtGraphDiagram; readonly
       />
 
       {/* 轴标题 */}
-      <text x={left - 10} y={top - 12} textAnchor="end" fontSize="12" fill={INK} fontStyle="italic">
+      <text x={left + 8} y={top - 8} textAnchor="start" fontSize="12" fill={INK} fontStyle="italic">
         v / (m·s⁻¹)
       </text>
       <text x={right + 16} y={zeroY + 4} textAnchor="start" fontSize="12" fill={INK} fontStyle="italic">
@@ -206,28 +206,28 @@ function CircuitSvg({ data, arrowId }: { readonly data: CircuitDiagram; readonly
       </defs>
 
       {/* 主干导线：左侧电源 E, r -> 底部开关 -> 右侧并联支路 */}
-      {/* 电源：x=52, y=85..135 */}
-      <line x1="52" y1="36" x2="52" y2="96" stroke={INK} strokeWidth="1.6" />
-      <line x1="36" y1="96" x2="68" y2="96" stroke={INK} strokeWidth="2.2" />
-      <line x1="43" y1="108" x2="61" y2="108" stroke={INK} strokeWidth="3.2" />
-      <line x1="52" y1="108" x2="52" y2="184" stroke={INK} strokeWidth="1.6" />
-      <text x="24" y="100" textAnchor="end" fontSize="12" fill={INK} fontStyle="italic">
+      {/* 电源：x=72，左侧留足空间避免 E=12V / r=2Ω 文字裁切 */}
+      <line x1="72" y1="36" x2="72" y2="96" stroke={INK} strokeWidth="1.6" />
+      <line x1="56" y1="96" x2="88" y2="96" stroke={INK} strokeWidth="2.2" />
+      <line x1="63" y1="108" x2="81" y2="108" stroke={INK} strokeWidth="3.2" />
+      <line x1="72" y1="108" x2="72" y2="184" stroke={INK} strokeWidth="1.6" />
+      <text x="50" y="100" textAnchor="end" fontSize="11.5" fill={INK} fontStyle="italic">
         {data.emfLabel}
       </text>
-      <text x="24" y="116" textAnchor="end" fontSize="11.5" fill={INK_MUTED} fontStyle="italic">
+      <text x="50" y="116" textAnchor="end" fontSize="11" fill={INK_MUTED} fontStyle="italic">
         {data.rLabel}
       </text>
 
       {/* 上导线与定值电阻 R1 */}
-      <line x1="52" y1="36" x2="112" y2="36" stroke={INK} strokeWidth="1.6" />
-      <rect x="112" y="26" width="56" height="20" fill={PAPER} stroke={INK} strokeWidth="1.6" />
-      <text x="140" y="20" textAnchor="middle" fontSize="12" fill={INK}>
+      <line x1="72" y1="36" x2="120" y2="36" stroke={INK} strokeWidth="1.6" />
+      <rect x="120" y="26" width="56" height="20" fill={PAPER} stroke={INK} strokeWidth="1.6" />
+      <text x="148" y="20" textAnchor="middle" fontSize="12" fill={INK}>
         {data.r1Label}
       </text>
-      <line x1="168" y1="36" x2="328" y2="36" stroke={INK} strokeWidth="1.6" />
+      <line x1="176" y1="36" x2="328" y2="36" stroke={INK} strokeWidth="1.6" />
 
       {/* 下导线 */}
-      <line x1="52" y1="184" x2="328" y2="184" stroke={INK} strokeWidth="1.6" />
+      <line x1="72" y1="184" x2="328" y2="184" stroke={INK} strokeWidth="1.6" />
 
       {/* 左并联支路：滑动变阻器 R2 */}
       <circle cx="216" cy="36" r="2.8" fill={INK} />
@@ -268,8 +268,8 @@ function CircuitSvg({ data, arrowId }: { readonly data: CircuitDiagram; readonly
       <line x1="328" y1="128" x2="328" y2="184" stroke={INK} strokeWidth="1.6" />
 
       {/* 干路电流表 A */}
-      <circle cx="110" cy="184" r="15" fill={PAPER} stroke={INK} strokeWidth="1.6" />
-      <text x="110" y="189" textAnchor="middle" fontSize="13" fontWeight="600" fill={INK}>
+      <circle cx="126" cy="184" r="15" fill={PAPER} stroke={INK} strokeWidth="1.6" />
+      <text x="126" y="189" textAnchor="middle" fontSize="13" fontWeight="600" fill={INK}>
         A
       </text>
     </svg>
@@ -565,7 +565,7 @@ function WaveGraphSvg({ data, arrowId }: { readonly data: WaveGraphDiagram; read
       {/* 坐标轴 */}
       <line x1={left} y1="196" x2={left} y2="24" stroke={INK} strokeWidth="1.5" markerEnd={`url(#${arrowId})`} />
       <line x1={left - 8} y1={midY} x2={right + 16} y2={midY} stroke={INK} strokeWidth="1.5" markerEnd={`url(#${arrowId})`} />
-      <text x={left - 8} y="22" textAnchor="end" fontSize="12" fontStyle="italic" fill={INK}>
+      <text x={left + 8} y="24" textAnchor="start" fontSize="12" fontStyle="italic" fill={INK}>
         y / cm
       </text>
       <text x={right + 16} y={midY + 4} textAnchor="start" fontSize="12" fontStyle="italic" fill={INK}>
@@ -683,7 +683,7 @@ function EkNuGraphSvg({ data, arrowId }: { readonly data: EkNuGraphDiagram; read
       <line x1={left} y1={bottom} x2={left} y2={top - 10} stroke={INK} strokeWidth="1.5" markerEnd={`url(#${arrowId})`} />
       <line x1={left - 8} y1={zeroY} x2={right + 16} y2={zeroY} stroke={INK} strokeWidth="1.5" markerEnd={`url(#${arrowId})`} />
 
-      <text x={left - 8} y={top - 12} textAnchor="end" fontSize="11.5" fill={INK}>
+      <text x={left + 8} y={top - 8} textAnchor="start" fontSize="11.5" fill={INK}>
         Ek / {data.ekUnit}
       </text>
       <text x={right + 14} y={zeroY + 4} textAnchor="start" fontSize="11.5" fill={INK}>

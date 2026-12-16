@@ -146,6 +146,18 @@ function isNonEmptyStr(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0;
 }
 
+function isSafeImageSrc(src: unknown): src is string {
+  if (!isNonEmptyStr(src)) {
+    return false;
+  }
+  const trimmed = src.trim();
+  // 仅允许本地相对/根路径（拒绝 // 协议相对外链）或安全位图 base64，防止备份导入注入外链跟踪或 SVG/JS 脚本
+  if (/^\.\//.test(trimmed) || /^\/(?!\/)/.test(trimmed)) {
+    return !/[<>"'\s]/.test(trimmed);
+  }
+  return /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(trimmed);
+}
+
 /** 运行时校验未知数据是否为合法的配图对象，供本地存储与备份导入复用。 */
 export function isQuestionDiagram(value: unknown): value is QuestionDiagram {
   if (!isPlainObject(value)) {
@@ -248,7 +260,7 @@ export function isQuestionDiagram(value: unknown): value is QuestionDiagram {
       );
 
     case 'image':
-      return isNonEmptyStr(value.src);
+      return isSafeImageSrc(value.src);
 
     default:
       return false;

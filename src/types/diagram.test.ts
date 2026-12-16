@@ -94,6 +94,24 @@ describe('isQuestionDiagram 配图结构校验', () => {
     expect(isQuestionDiagram(null)).toBe(false);
     expect(isQuestionDiagram({ kind: 'unknown', alt: 'x' })).toBe(false);
     expect(isQuestionDiagram({ kind: 'image', src: '', alt: '空路径' })).toBe(false);
+    // 安全校验：拒绝外链、协议相对地址、javascript: 与 SVG data URI
+    expect(isQuestionDiagram({ kind: 'image', src: 'https://evil.example/x.png', alt: '外链' })).toBe(false);
+    expect(isQuestionDiagram({ kind: 'image', src: '//evil.example/x.png', alt: '协议相对' })).toBe(false);
+    expect(isQuestionDiagram({ kind: 'image', src: 'javascript:alert(1)', alt: '脚本' })).toBe(false);
+    expect(
+      isQuestionDiagram({
+        kind: 'image',
+        src: 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=',
+        alt: 'SVG 脚本风险',
+      }),
+    ).toBe(false);
+    expect(
+      isQuestionDiagram({
+        kind: 'image',
+        src: 'data:image/png;base64,iVBORw0KGgo=',
+        alt: '安全 PNG',
+      }),
+    ).toBe(true);
     expect(
       isQuestionDiagram({
         kind: 'magnetic_field',
