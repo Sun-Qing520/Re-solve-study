@@ -1,4 +1,5 @@
 import { findQuestionById } from '../data/questions';
+import type { QuestionDifficulty } from '../types/difficulty';
 import type { PhysicsModule, QuestionTemplate } from '../types/question';
 import type { WebStorageLike } from './storage';
 
@@ -167,6 +168,7 @@ export const screeningStore = createScreeningStore();
 
 export interface ScreeningPickOptions {
   readonly module?: PhysicsModule | '全部';
+  readonly difficulty?: QuestionDifficulty | '全部';
   /** 当前正在看的题号；换题时会优先切到下一道不同的题。 */
   readonly currentId?: string | null;
 }
@@ -193,10 +195,19 @@ export function pickNextScreeningQuestion(
   recordedIds: ReadonlySet<string>,
   options: ScreeningPickOptions = {},
 ): ScreeningPickResult {
-  const scope =
-    options.module && options.module !== '全部'
-      ? bank.filter((question) => question.module === options.module)
-      : bank;
+  const scope = bank.filter((question) => {
+    if (options.module && options.module !== '全部' && question.module !== options.module) {
+      return false;
+    }
+    if (
+      options.difficulty &&
+      options.difficulty !== '全部' &&
+      question.difficulty !== options.difficulty
+    ) {
+      return false;
+    }
+    return true;
+  });
 
   const remaining = scope.filter(
     (question) => !passedIds.has(question.id) && !recordedIds.has(question.id),

@@ -34,6 +34,12 @@ describe('filterQuestionBank 题模型检索', () => {
     ]);
   });
 
+  it('按难度精准筛选基础、中档、拔高各 10 题', () => {
+    expect(idsOf({ ...DEFAULT_BANK_FILTER, difficulty: 'basic' })).toHaveLength(10);
+    expect(idsOf({ ...DEFAULT_BANK_FILTER, difficulty: 'medium' })).toHaveLength(10);
+    expect(idsOf({ ...DEFAULT_BANK_FILTER, difficulty: 'hard' })).toHaveLength(10);
+  });
+
   it('关键词两端空白被忽略，纯空白不过滤', () => {
     expect(idsOf({ ...DEFAULT_BANK_FILTER, keyword: '  T21  ' })).toEqual(['T21']);
     expect(idsOf({ ...DEFAULT_BANK_FILTER, keyword: '   ' })).toHaveLength(questionTemplates.length);

@@ -78,4 +78,18 @@ describe('pickNextScreeningQuestion 全库摸底抽题', () => {
     expect(done.remainingCount).toBe(0);
     expect(done.allScreened).toBe(true);
   });
+
+  it('支持按难度精准筛选摸底范围', () => {
+    const basicPick = pickNextScreeningQuestion(questionTemplates, new Set(), new Set(), {
+      difficulty: 'basic',
+    });
+    expect(basicPick.scopeTotal).toBe(10);
+    expect(basicPick.question?.difficulty).toBe('basic');
+
+    const hardPick = pickNextScreeningQuestion(questionTemplates, new Set(), new Set(), {
+      difficulty: 'hard',
+    });
+    expect(hardPick.scopeTotal).toBe(10);
+    expect(hardPick.question?.difficulty).toBe('hard');
+  });
 });

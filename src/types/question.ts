@@ -36,6 +36,7 @@ export type HintKind = (typeof HINT_KINDS)[number];
 export type HintLevel = 1 | 2 | 3;
 
 import type { QuestionDiagram } from './diagram';
+import type { QuestionDifficulty } from './difficulty';
 
 export interface QuestionOption {
   readonly id: OptionId;
@@ -51,6 +52,8 @@ export interface QuestionHint {
 export interface QuestionTemplate {
   readonly id: string;
   readonly module: PhysicsModule;
+  /** 题目难度分级（基础 / 中档 / 拔高），用于按分数段精准定制题库。 */
+  readonly difficulty?: QuestionDifficulty;
   readonly knowledgePoint: string;
   readonly title: string;
   readonly stem: string;

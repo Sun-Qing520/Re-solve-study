@@ -1,10 +1,12 @@
+import type { QuestionDifficulty } from '../types/difficulty';
 import type { ErrorType, PhysicsModule, QuestionTemplate } from '../types/question';
 
-/** 题模型库的检索条件：模块、关键词（题号/标题/知识点）与错因三者取交集。 */
+/** 题模型库的检索条件：模块、关键词（题号/标题/知识点）、错因、难度与是否仅含图取交集。 */
 export interface BankFilter {
   readonly module: PhysicsModule | '全部';
   readonly keyword: string;
   readonly errorType: ErrorType | '全部';
+  readonly difficulty?: QuestionDifficulty | '全部';
   readonly diagramOnly?: boolean;
 }
 
@@ -12,6 +14,7 @@ export const DEFAULT_BANK_FILTER: BankFilter = {
   module: '全部',
   keyword: '',
   errorType: '全部',
+  difficulty: '全部',
   diagramOnly: false,
 };
 
@@ -29,6 +32,9 @@ export function filterQuestionBank(
       return false;
     }
     if (filter.errorType !== '全部' && !question.errorTypes.includes(filter.errorType)) {
+      return false;
+    }
+    if (filter.difficulty && filter.difficulty !== '全部' && question.difficulty !== filter.difficulty) {
       return false;
     }
     if (filter.diagramOnly && !question.diagram) {
