@@ -112,4 +112,58 @@ export const thermalQuestions: readonly QuestionTemplate[] = [
       '典型错误选项应保留“等温过程误以为分子平均动能变化”的机制。',
     ],
   },
+  {
+    id: 'T28',
+    module: '热学',
+    knowledgePoint: 'p-V 图像、等压做功面积、热力学第一定律',
+    title: 'p-V 图像：等压膨胀对外做功的符号别写反',
+    stem: '一定质量的理想气体经历如图所示的 $A\\to B\\to C$ 状态变化：其中 $A\\to B$ 为等压膨胀，压强 $p_0=1.0\\times10^5\\,\\mathrm{Pa}$，体积由 $V_0=2\\times10^{-3}\\,\\mathrm{m^3}$ 增至 $3V_0$；$B\\to C$ 为等容降压。已知 $A\\to B$ 过程中气体内能增加了 $300\\,\\mathrm{J}$，则该过程中气体吸收的热量 $Q$ 为：',
+    diagram: {
+      kind: 'pv_diagram',
+      alt: '理想气体 p-V 图像：状态 A(V0, p0) 水平向右等压膨胀至 B(3V0, p0)，再竖直向下等容降压至 C(3V0, 0.5p0)',
+      caption: '图 T28：理想气体状态变化 p-V 图像',
+      pMax: 1.3,
+      vMax: 3.6,
+      states: [
+        { id: 'A', p: 1, v: 1 },
+        { id: 'B', p: 1, v: 3 },
+        { id: 'C', p: 0.5, v: 3 },
+      ],
+      pTicks: [
+        { value: 0.5, label: '0.5p₀' },
+        { value: 1, label: 'p₀' },
+      ],
+      vTicks: [
+        { value: 1, label: 'V₀' },
+        { value: 3, label: '3V₀' },
+      ],
+    },
+    options: [
+      { id: 'A', text: '$700\\,\\mathrm{J}$' },
+      { id: 'B', text: '$100\\,\\mathrm{J}$' },
+      { id: 'C', text: '$400\\,\\mathrm{J}$' },
+      { id: 'D', text: '$300\\,\\mathrm{J}$' },
+    ],
+    correctOptionId: 'A',
+    typicalWrongOptionId: 'B',
+    typicalErrorNote: '把气体膨胀对外做功的数值 $400\\,\\mathrm{J}$ 直接当成正的 $W$ 代入 $\\Delta U=Q+W$，得出 $Q=|\\Delta U-W_{\\text{外}}|=100\\,\\mathrm{J}$。',
+    errorTypes: ['direction_sign', 'process_omission'],
+    hints: [
+      { level: 1, kind: 'concept', text: '$p\\text{-}V$ 图像中过程线与 $V$ 轴围成的面积表示做功大小；体积增大时气体对外做功，$W<0$。' },
+      { level: 2, kind: 'process', text: '先用矩形面积 $p_0\\Delta V$ 求出对外做功大小，再带负号代入热力学第一定律求 $Q$。' },
+      { level: 3, kind: 'formula', text: '$W=-p_0(V_B-V_A)$，$\\Delta U=Q+W\\Rightarrow Q=\\Delta U-W$。' },
+    ],
+    solutionSteps: [
+      '$A\\to B$ 为等压膨胀，体积变化量 $\\Delta V=3V_0-V_0=2V_0=4\\times10^{-3}\\,\\mathrm{m^3}$。',
+      '气体对外做功 $W_{\\text{外}}=p_0\\Delta V=1.0\\times10^5\\times4\\times10^{-3}=400\\,\\mathrm{J}$，故外界对气体做功 $W=-400\\,\\mathrm{J}$。',
+      '由热力学第一定律 $\\Delta U=Q+W$，得 $Q=\\Delta U-W=300-(-400)=700\\,\\mathrm{J}$。',
+      '所以选 A。',
+    ],
+    variantKind: 'numeric_parameterized',
+    variantConstraints: [
+      '压强、初体积、膨胀倍数与内能增量均为正，且 $W_{\\text{外}}\\ne\\Delta U$ 避免干扰项重合。',
+      '变式同步更新 $p\\text{-}V$ 图像中的体积倍数刻度与状态点位置。',
+      '典型错误选项应保留“把对外做功误代入正号”的机制。',
+    ],
+  },
 ];

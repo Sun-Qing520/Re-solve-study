@@ -26,6 +26,12 @@ import { generateT21Variant } from './t21';
 import { generateT22Variant } from './t22';
 import { generateT23Variant } from './t23';
 import { generateT24Variant } from './t24';
+import { generateT25Variant } from './t25';
+import { generateT26Variant } from './t26';
+import { generateT27Variant } from './t27';
+import { generateT28Variant } from './t28';
+import { generateT29Variant } from './t29';
+import { generateT30Variant } from './t30';
 
 export { applyVariant, isVariantSnapshot } from './apply';
 export { validateVariant } from './validate';
@@ -57,6 +63,12 @@ const GENERATORS: Record<VariantTemplateId, (seed: number, now: Date) => Variant
   T22: generateT22Variant,
   T23: generateT23Variant,
   T24: generateT24Variant,
+  T25: generateT25Variant,
+  T26: generateT26Variant,
+  T27: generateT27Variant,
+  T28: generateT28Variant,
+  T29: generateT29Variant,
+  T30: generateT30Variant,
 };
 
 export function isVariantTemplateId(templateId: string): templateId is VariantTemplateId {

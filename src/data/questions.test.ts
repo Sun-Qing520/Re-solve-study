@@ -28,6 +28,12 @@ const ANSWER_KEY: readonly (readonly [string, 'A' | 'B' | 'C' | 'D', 'A' | 'B' |
   ['T22', 'A', 'B'],
   ['T23', 'A', 'B'],
   ['T24', 'A', 'B'],
+  ['T25', 'A', 'B'],
+  ['T26', 'A', 'B'],
+  ['T27', 'A', 'B'],
+  ['T28', 'A', 'B'],
+  ['T29', 'A', 'B'],
+  ['T30', 'A', 'B'],
 ];
 
 describe('种子题库完整性', () => {
@@ -37,9 +43,9 @@ describe('种子题库完整性', () => {
     }
     const ids = questionTemplates.map((question) => question.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids).toHaveLength(24);
+    expect(ids).toHaveLength(30);
     const numbers = ids.map((id) => Number(id.slice(1))).sort((a, b) => a - b);
-    expect(numbers).toEqual(Array.from({ length: 24 }, (_, index) => index + 1));
+    expect(numbers).toEqual(Array.from({ length: 30 }, (_, index) => index + 1));
   });
 
   it('静态校验没有发现问题', () => {
@@ -64,14 +70,19 @@ describe('种子题库完整性', () => {
     }
   });
 
-  it('模块分布为力学 10、电磁学 7、热学 3、光学与波 2、近代物理 2', () => {
+  it('模块分布为力学 11、电磁学 9、热学 4、光学与波 3、近代物理 3', () => {
     expect([...countQuestionsByModule()]).toEqual([
-      ['力学', 10],
-      ['电磁学', 7],
-      ['热学', 3],
-      ['光学与波', 2],
-      ['近代物理', 2],
+      ['力学', 11],
+      ['电磁学', 9],
+      ['热学', 4],
+      ['光学与波', 3],
+      ['近代物理', 3],
     ]);
+  });
+
+  it('包含 6 道高考常考图片题（T25—T30）且均附带合法配图', () => {
+    const withDiagrams = questionTemplates.filter((q) => Boolean(q.diagram));
+    expect(withDiagrams.map((q) => q.id)).toEqual(['T25', 'T26', 'T27', 'T28', 'T29', 'T30']);
   });
 
   it('所有错因类型都在六种编码之内', () => {

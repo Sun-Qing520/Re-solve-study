@@ -180,6 +180,48 @@ export const DIAGNOSIS_RULES: readonly DiagnosisRule[] = [
     suggestion:
       '建议检查「一群氢原子」与「单个氢原子」的区别：大量处于第 $n$ 能级的氢原子任意两能级间均可跃迁，谱线种数是组合数 $C_n^2=n(n-1)/2$，而不是单个原子最多辐射的 $n-1$ 种。',
   },
+  {
+    questionId: 'T25',
+    wrongOptionId: 'B',
+    errorType: 'direction_sign',
+    suggestion:
+      '建议检查 $v\\text{-}t$ 图像中时间轴下方面积的物理意义：速度为负代表反向运动，图线在 $t$ 轴下方围成的面积对应负位移，因此总位移要用上、下面积之差 $S_1-S_2$，路程才用两者之和 $S_1+S_2$。',
+  },
+  {
+    questionId: 'T26',
+    wrongOptionId: 'B',
+    errorType: 'concept_confusion',
+    suggestion:
+      '建议检查滑动变阻器两端电压的分析路径：当 $R_2$ 增大且电流 $I$ 减小时，不能只看 $U_2=IR_2$ 中电流减小就断言电压减小；应把 $R_1$ 与电源内阻 $r$ 合并看待，用 $U_V=E-I(R_1+r)$ 直接判断。',
+  },
+  {
+    questionId: 'T27',
+    wrongOptionId: 'B',
+    errorType: 'force_analysis',
+    suggestion:
+      '建议重新画出粒子在磁场中的圆心与直角三角形：轨道半径 $R$ 是斜边，磁场宽度 $d$ 是圆心角 $\\theta$ 的对边，因此 $\\sin\\theta=\\frac{d}{R}$ 即 $R=\\frac{d}{\\sin\\theta}$，不要把正弦关系写反成 $R=d\\sin\\theta$。',
+  },
+  {
+    questionId: 'T28',
+    wrongOptionId: 'B',
+    errorType: 'direction_sign',
+    suggestion:
+      '建议检查热力学第一定律 $\\Delta U=Q+W$ 中做功 $W$ 的正负规定：$p\\text{-}V$ 图像中等压膨胀是气体对外做功，代入公式时 $W=-p_0\\Delta V$ 必须取负号，所以吸收的热量 $Q=\\Delta U-W=\\Delta U+p_0\\Delta V$。',
+  },
+  {
+    questionId: 'T29',
+    wrongOptionId: 'B',
+    errorType: 'direction_sign',
+    suggestion:
+      '建议用「上下坡法」重新核对质点振动方向：顺着波的传播方向看，处于「下坡」段的质点此时应向上振动，处于「上坡」段的质点此时向下振动，不要把方向记反。',
+  },
+  {
+    questionId: 'T30',
+    wrongOptionId: 'B',
+    errorType: 'calculation',
+    suggestion:
+      '建议检查不过原点的直线斜率求法：$E_{km}\\text{-}\\nu$ 图像横截距为截止频率 $\\nu_0$，斜率必须用 $h=\\frac{E_{k1}-0}{\\nu_1-\\nu_0}$ 计算，不能直接拿纵坐标除以横坐标 $E_{k1}/\\nu_1$。',
+  },
 ];
 
 export interface DiagnosisAdvice {
