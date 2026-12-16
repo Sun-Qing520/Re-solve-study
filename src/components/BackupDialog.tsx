@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react';
+import { useScoreProfile } from '../hooks/useScoreProfile';
 import { useScreening } from '../hooks/useScreening';
 import { useWrongQuestions } from '../hooks/useWrongQuestions';
+import type { ScoreBand } from '../types/difficulty';
 import {
   backupFilename,
   mergeBackupData,
@@ -29,10 +31,11 @@ function formatExportTime(iso: string | null): string {
 export function downloadBackupFile(
   records: Parameters<typeof serializeBackup>[0],
   passedIds: Parameters<typeof serializeBackup>[1],
+  scoreBand?: ScoreBand | null,
   now: Date = new Date(),
 ): string {
   const filename = backupFilename(now);
-  const content = serializeBackup(records, passedIds, now);
+  const content = serializeBackup(records, passedIds, now, scoreBand);
   const blob = new Blob([content], { type: 'application/json;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
@@ -48,6 +51,7 @@ export function downloadBackupFile(
 export function BackupDialog({ open, onClose, onImported }: BackupDialogProps) {
   const { records, store } = useWrongQuestions();
   const { passedIds, store: screeningStore } = useScreening();
+  const { store: scoreStore } = useScoreProfile();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [fileName, setFileName] = useState<string | null>(null);
@@ -99,6 +103,13 @@ export function BackupDialog({ open, onClose, onImported }: BackupDialogProps) {
     if (mode === 'replace') {
       const outcome = store.replaceAll(preview.wrongQuestions);
       screeningStore.replaceAll(preview.screenedPassedIds);
+      if (preview.scoreBand !== undefined) {
+        if (preview.scoreBand === null) {
+          scoreStore.selectAllDifficulties();
+        } else {
+          scoreStore.selectBand(preview.scoreBand);
+        }
+      }
       const base = `已覆盖导入 ${preview.wrongQuestions.length} 条错题记录与 ${preview.screenedPassedIds.length} 道初筛已会题型。`;
       resetSelection();
       onClose();

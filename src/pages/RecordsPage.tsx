@@ -12,6 +12,7 @@ import {
 import { findQuestionById } from '../data/questions';
 import { useNow } from '../hooks/useNow';
 import { useQuestionBank } from '../hooks/useQuestionBank';
+import { useScoreProfile } from '../hooks/useScoreProfile';
 import { useScreening } from '../hooks/useScreening';
 import { useWrongQuestions } from '../hooks/useWrongQuestions';
 import {
@@ -46,6 +47,7 @@ export function RecordsPage() {
   const { bank, total, moduleCounts } = useQuestionBank();
   const { records, problem } = useWrongQuestions();
   const { passedIds } = useScreening();
+  const { band: scoreBand } = useScoreProfile();
   const [backupNotice, setBackupNotice] = useState<string | null>(null);
   const now = useNow();
 
@@ -88,7 +90,7 @@ export function RecordsPage() {
   ] as const;
 
   function handleQuickExport() {
-    const filename = downloadBackupFile(records, passedIds);
+    const filename = downloadBackupFile(records, passedIds, scoreBand);
     setBackupNotice(`已导出备份文件 ${filename}（含 ${records.length} 条错题与 ${passedIds.length} 道初筛已会）。`);
   }
 

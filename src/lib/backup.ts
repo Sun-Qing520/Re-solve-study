@@ -1,5 +1,6 @@
 import { isDemoRecord } from '../data/demoRecords';
 import { findQuestionById } from '../data/questions';
+import { isScoreBand, type ScoreBand } from '../types/difficulty';
 import type { WrongQuestion } from '../types/wrongQuestion';
 import { parseWrongQuestion } from './storage';
 
@@ -12,6 +13,8 @@ export interface BackupPayload {
   readonly exportedAt: string;
   readonly wrongQuestions: readonly WrongQuestion[];
   readonly screenedPassedIds: readonly string[];
+  /** 可选分数区间设置（v0.6.1+），向后兼容旧版备份。 */
+  readonly scoreBand?: ScoreBand | null;
 }
 
 export type BackupImportMode = 'merge' | 'replace';
@@ -23,6 +26,7 @@ export interface BackupParseSummary {
   readonly screenedPassedIds: readonly string[];
   readonly skippedPassedIds: number;
   readonly demoRecordCount: number;
+  readonly scoreBand?: ScoreBand | null;
 }
 
 export type BackupParseResult =
@@ -62,6 +66,7 @@ export function createBackupPayload(
   records: readonly WrongQuestion[],
   passedIds: readonly string[],
   now: Date = new Date(),
+  scoreBand?: ScoreBand | null,
 ): BackupPayload {
   const validPassed: string[] = [];
   const seen = new Set<string>();
@@ -77,6 +82,7 @@ export function createBackupPayload(
     exportedAt: now.toISOString(),
     wrongQuestions: [...records],
     screenedPassedIds: validPassed,
+    ...(scoreBand !== undefined ? { scoreBand } : {}),
   };
 }
 
@@ -84,8 +90,9 @@ export function serializeBackup(
   records: readonly WrongQuestion[],
   passedIds: readonly string[],
   now: Date = new Date(),
+  scoreBand?: ScoreBand | null,
 ): string {
-  return JSON.stringify(createBackupPayload(records, passedIds, now), null, 2);
+  return JSON.stringify(createBackupPayload(records, passedIds, now, scoreBand), null, 2);
 }
 
 /**
@@ -172,6 +179,16 @@ export function parseBackupJson(raw: string): BackupParseResult {
       ? parsed.exportedAt
       : null;
 
+  const rawScoreBand = parsed.scoreBand;
+  const parsedScoreBand: ScoreBand | null | undefined =
+    rawScoreBand === undefined
+      ? undefined
+      : rawScoreBand === null
+        ? null
+        : isScoreBand(rawScoreBand)
+          ? rawScoreBand
+          : undefined;
+
   return {
     ok: true,
     data: {
@@ -181,6 +198,7 @@ export function parseBackupJson(raw: string): BackupParseResult {
       screenedPassedIds,
       skippedPassedIds,
       demoRecordCount: wrongQuestions.filter(isDemoRecord).length,
+      ...(parsedScoreBand !== undefined ? { scoreBand: parsedScoreBand } : {}),
     },
   };
 }

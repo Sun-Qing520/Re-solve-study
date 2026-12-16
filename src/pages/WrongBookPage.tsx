@@ -6,6 +6,7 @@ import { DiagnosisDialog } from '../components/DiagnosisDialog';
 import { DemoBadge } from '../components/DemoBadge';
 import { MathText } from '../components/MathText';
 import { NoteEditor } from '../components/NoteEditor';
+import { QuestionDiagram } from '../components/QuestionDiagram';
 import {
   AsideBlock,
   PageHeading,
@@ -20,6 +21,7 @@ import { createDemoRecords, isDemoRecord } from '../data/demoRecords';
 import { findQuestionById } from '../data/questions';
 import { useNow } from '../hooks/useNow';
 import { useQuestionBank } from '../hooks/useQuestionBank';
+import { useScoreProfile } from '../hooks/useScoreProfile';
 import { useScreening } from '../hooks/useScreening';
 import { useWrongQuestions } from '../hooks/useWrongQuestions';
 import { canStartReview, reviewStageLabel } from '../lib/reviewSchedule';
@@ -117,6 +119,7 @@ export function WrongBookPage() {
   const { total } = useQuestionBank();
   const { records, problem, saveFailed, store } = useWrongQuestions();
   const { passedIds, store: screeningStore } = useScreening();
+  const { band: scoreBand } = useScoreProfile();
   const [confirmClear, setConfirmClear] = useState(false);
   const [confirmDemo, setConfirmDemo] = useState(false);
   const [backupOpen, setBackupOpen] = useState(false);
@@ -192,7 +195,7 @@ export function WrongBookPage() {
   }
 
   function handleExportBackup() {
-    const filename = downloadBackupFile(records, passedIds);
+    const filename = downloadBackupFile(records, passedIds, scoreBand);
     setShowTodayJump(false);
     setAnnouncement(
       `已导出本地备份文件 ${filename}（含 ${records.length} 条错题记录与 ${passedIds.length} 道初筛已会）。`,
@@ -575,6 +578,9 @@ export function WrongBookPage() {
                           text={shownVariant.stem}
                           className="block text-[15px] leading-7 text-ink"
                         />
+                        {shownVariant.diagram ?? question.diagram ? (
+                          <QuestionDiagram diagram={(shownVariant.diagram ?? question.diagram)!} />
+                        ) : null}
                         <ol className="space-y-1">
                           {shownVariant.options.map((option) => (
                             <li

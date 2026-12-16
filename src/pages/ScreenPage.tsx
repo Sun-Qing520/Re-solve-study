@@ -478,19 +478,37 @@ export function ScreenPage() {
       ) : (
         <div className="mt-10 space-y-4">
           <p className="text-lg font-semibold text-ink">
-            {moduleFilter === '全部'
+            {moduleFilter === '全部' && difficultyFilter === '全部'
               ? `全部 ${total} 道题均已完成摸底`
-              : `「${moduleFilter}」模块的 ${pick.scopeTotal} 道题已全部摸底完毕`}
+              : `${[
+                  difficultyFilter !== '全部' ? `${DIFFICULTY_LABELS[difficultyFilter]}难度` : null,
+                  moduleFilter !== '全部' ? `「${moduleFilter}」模块` : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}的 ${pick.scopeTotal} 道题已全部摸底完毕`}
           </p>
           <p className="text-[15px] text-ink/65">
-            已会 {passedCount} 题 · 已录错题 {recordedSet.size} 题
+            全库已会 {passedCount}/{total} 题 · 已录错题 {recordedSet.size} 题
           </p>
           <div className="flex flex-wrap gap-2 pt-1">
+            {difficultyFilter !== '全部' ? (
+              <button
+                type="button"
+                onClick={() => changeDifficulty('全部')}
+                className="inline-flex min-h-[44px] items-center justify-center border border-ink bg-ink px-4 text-[15px] font-medium text-paper hover:bg-ink/80"
+              >
+                切换到全部难度
+              </button>
+            ) : null}
             {moduleFilter !== '全部' ? (
               <button
                 type="button"
                 onClick={() => changeModule('全部')}
-                className="inline-flex min-h-[44px] items-center justify-center border border-ink bg-ink px-4 text-[15px] font-medium text-paper hover:bg-ink/80"
+                className={`inline-flex min-h-[44px] items-center justify-center border px-4 text-[15px] font-medium ${
+                  difficultyFilter === '全部'
+                    ? 'border-ink bg-ink text-paper hover:bg-ink/80'
+                    : 'border-ink/30 bg-paper text-ink hover:border-ink hover:bg-mist'
+                }`}
               >
                 切换到全部模块
               </button>
