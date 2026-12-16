@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AppNav } from './components/AppNav';
+import { PwaControls } from './components/PwaControls';
 import { QuickGuideDialog } from './components/QuickGuideDialog';
 import { BankPage } from './pages/BankPage';
 import { PracticePage } from './pages/PracticePage';
@@ -59,8 +60,11 @@ export function App() {
                 </button>
               </div>
               <AppNav />
-              <div className="mt-auto hidden border-t border-ink/10 px-6 py-5 text-[12px] leading-5 text-ink/40 lg:block">
-                数据只保存在当前浏览器，清理浏览器数据会丢失记录，也不会跨设备同步。
+              <div className="lg:mt-auto">
+                <PwaControls />
+                <div className="hidden border-t border-ink/10 px-6 py-5 text-[12px] leading-5 text-ink/40 lg:block">
+                  数据只保存在当前浏览器，清理浏览器数据会丢失记录，也不会跨设备同步。
+                </div>
               </div>
             </div>
           </aside>
