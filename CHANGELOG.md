@@ -4,6 +4,22 @@
 
 ---
 
+## [v0.7.0] - 2026-12-18
+
+### 新增功能
+- **自有试卷错题录入系统（`CustomWrongDialog`）**：
+  - 打破只能从内置 30 道题模型录错的限制，在今日页与错题本页新增「录入我的错题」入口，支持记录来自真实试卷或练习册的错题（来源标签、题干或关键词、当时错解、个人备注，以及选图或直接 `Ctrl+V` 粘贴截图）；
+  - **前端图片压缩与 IndexedDB 隔离存储（`imageCompress.ts` + `imageStore.ts`）**：自动校验图片类型（拦截 SVG 等非位图风险），客户端 Canvas 等比缩放至最长边 1280px 以内并压缩为 WebP/JPEG 后写入浏览器 `IndexedDB`，仅在 `localStorage` 保存轻量 `imageId`，彻底规避 5 MB 存储上限风险；清空错题、载入演示数据与覆盖导入备份时自动清理孤儿图片；
+  - **物理特征词实时推荐匹配与可插拔识别接口（`templateMatchMeta.ts` + `modelMatcher.ts` + `questionRecognizer.ts`）**：为全部 30 道内置题模型策展物理核心特征词与一句话模型摘要，输入题干或关键词即可实时推荐高匹配同型题模型并展示命中特征词，同时保留按 5 大物理模块手动浏览归类；抽象 `QuestionRecognizer` 识别适配器并将图片异步识别与文本匹配解耦，为下阶段接入 OCR / 视觉识别做好即插即用准备。
+- **全闭环无缝适配自有错题**：
+  - 错因自评弹窗（`DiagnosisDialog`）展示自有错题原题与原图并提供所挂题模型的常见易错参考；
+  - 错题本卡片（`WrongRecordCard`）新增「自有错题 · 来源」标注及原题/原图折叠预览；
+  - 变式练习页（`PracticePage`）支持随时展开「对照我录入的原题」抽屉，建立真实错题与参数化变式之间的迁移连接；
+  - A4 考前打印讲义（`PrintHandoutPage`）与 JSON 备份导入导出 100% 向后兼容旧版 `v2` 本地数据，且自有错题保存后自动同步撤销对应题模型的「初筛已会」标记。
+- **完善测试覆盖**：新增 `modelMatcher.test.ts`、`questionRecognizer.test.ts`、`imageCompress.test.ts`、`customWrongQuestion.test.ts` 及自有错题全闭环端到端回归测试（57 个测试文件 / 644 项测试全部通过）。
+
+---
+
 ## [v0.6.3] - 2026-12-16
 
 ### 质量加固与测试完善
