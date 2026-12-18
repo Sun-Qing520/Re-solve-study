@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AppNav } from './components/AppNav';
 import { PwaControls } from './components/PwaControls';
@@ -7,19 +7,43 @@ import { ScoreBandDialog } from './components/ScoreBandDialog';
 import { ScoreGate } from './components/ScoreGate';
 import { useScoreProfile } from './hooks/useScoreProfile';
 import { DIFFICULTY_LABELS } from './types/difficulty';
-import { BankPage } from './pages/BankPage';
-import { PracticePage } from './pages/PracticePage';
-import { PrintHandoutPage } from './pages/PrintHandoutPage';
-import { RecordsPage } from './pages/RecordsPage';
-import { ScreenPage } from './pages/ScreenPage';
-import { TodayPage } from './pages/TodayPage';
-import { WrongBookPage } from './pages/WrongBookPage';
+
+const pageLoaders = {
+  BankPage: () => import('./pages/BankPage').then((m) => ({ default: m.BankPage })),
+  PracticePage: () => import('./pages/PracticePage').then((m) => ({ default: m.PracticePage })),
+  PrintHandoutPage: () => import('./pages/PrintHandoutPage').then((m) => ({ default: m.PrintHandoutPage })),
+  RecordsPage: () => import('./pages/RecordsPage').then((m) => ({ default: m.RecordsPage })),
+  ScreenPage: () => import('./pages/ScreenPage').then((m) => ({ default: m.ScreenPage })),
+  TodayPage: () => import('./pages/TodayPage').then((m) => ({ default: m.TodayPage })),
+  WrongBookPage: () => import('./pages/WrongBookPage').then((m) => ({ default: m.WrongBookPage })),
+};
+
+const BankPage = lazy(pageLoaders.BankPage);
+const PracticePage = lazy(pageLoaders.PracticePage);
+const PrintHandoutPage = lazy(pageLoaders.PrintHandoutPage);
+const RecordsPage = lazy(pageLoaders.RecordsPage);
+const ScreenPage = lazy(pageLoaders.ScreenPage);
+const TodayPage = lazy(pageLoaders.TodayPage);
+const WrongBookPage = lazy(pageLoaders.WrongBookPage);
+
+/** 预加载全部路由页面（测试或空闲时预热，避免切页时出现加载态）。 */
+export function preloadPages(): Promise<unknown> {
+  return Promise.all(Object.values(pageLoaders).map((load) => load()));
+}
+
+const pageFallback = <p className="py-10 text-[13px] text-ink/45">加载中…</p>;
 
 export function App() {
   const [guideOpen, setGuideOpen] = useState(false);
   const [scoreDialogOpen, setScoreDialogOpen] = useState(false);
   const { band, decided, bandConfig, store: scoreStore } = useScoreProfile();
   const location = useLocation();
+
+  // 首屏渲染后空闲时预热其余页面，切页无需等待
+  useEffect(() => {
+    const timer = window.setTimeout(() => void preloadPages(), 1500);
+    return () => window.clearTimeout(timer);
+  }, []);
   const isFocusRoute =
     location.pathname.startsWith('/practice/') ||
     location.pathname === '/screen' ||
@@ -42,12 +66,14 @@ export function App() {
           跳到主要内容
         </a>
         <main id="main-content" className="mx-auto min-h-screen w-full max-w-[46rem] px-4 py-6 sm:px-6 lg:py-10">
-          <Routes>
+          <Suspense fallback={pageFallback}>
+            <Routes>
             <Route path="/screen" element={<ScreenPage />} />
             <Route path="/print" element={<PrintHandoutPage />} />
             <Route path="/practice/:recordId" element={<PracticePage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
+            </Routes>
+          </Suspense>
         </main>
       </div>
     );
@@ -110,14 +136,16 @@ export function App() {
             id="main-content"
             className="min-w-0 flex-1 px-4 py-7 sm:px-6 lg:px-10 lg:py-10 xl:px-12"
           >
-            <Routes>
+            <Suspense fallback={pageFallback}>
+              <Routes>
               <Route path="/" element={<TodayPage />} />
               <Route path="/bank" element={<BankPage />} />
               <Route path="/wrong" element={<WrongBookPage />} />
               <Route path="/practice/:recordId" element={<PracticePage />} />
               <Route path="/records" element={<RecordsPage />} />
               <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
+              </Routes>
+            </Suspense>
           </main>
         </div>
 

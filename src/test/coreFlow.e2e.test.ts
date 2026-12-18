@@ -3,7 +3,7 @@
  * 核心闭环端到端兜底：录错题 → 错因自评 → 复训 → 延迟回测。
  * 直接渲染完整 App + 内存路由，只通过用户可见的文案与角色交互，防止 UI 回归。
  */
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createElement } from 'react';
 import { MemoryRouter } from 'react-router-dom';
@@ -23,12 +23,14 @@ async function bootApp(initialPath: string) {
     'zai-hui-yi-ti/score-profile/v1',
     JSON.stringify({ version: 1, band: null, decided: true }),
   );
-  const [{ App }, { wrongQuestionStore }, { displayQuestionView }] = await Promise.all([
+  const [{ App, preloadPages }, { wrongQuestionStore }, { displayQuestionView }] = await Promise.all([
     import('../App'),
     import('../lib/wrongQuestionStore'),
     import('../lib/variantFlow'),
   ]);
+  await preloadPages();
   render(createElement(MemoryRouter, { initialEntries: [initialPath] }, createElement(App)));
+  await waitFor(() => expect(screen.queryByText('加载中…')).toBeNull());
 
   const onlyRecord = (): WrongQuestion => {
     const { records } = wrongQuestionStore.getSnapshot();
