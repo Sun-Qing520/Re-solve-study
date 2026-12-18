@@ -23,11 +23,12 @@ import {
 } from '../lib/reviewFlow';
 import { screeningStore } from '../lib/screeningStore';
 import { wrongQuestionStore } from '../lib/wrongQuestionStore';
-import { PHYSICS_MODULES } from '../types/question';
 import type { PhysicsModule } from '../types/question';
 import type { ModelMatchMethod, WrongQuestion } from '../types/wrongQuestion';
 import { Button } from './Button';
-import { CustomImagePreview } from './CustomImagePreview';
+import { ImageUploadField } from './customWrong/ImageUploadField';
+import type { PendingImage } from './customWrong/ImageUploadField';
+import { TemplatePicker } from './customWrong/TemplatePicker';
 import { Modal } from './Modal';
 
 export interface CustomWrongSavedMeta {
@@ -42,19 +43,6 @@ interface CustomWrongDialogProps {
   readonly editingRecord?: WrongQuestion | null;
   readonly onSaved?: (recordId: string, templateId: string, meta: CustomWrongSavedMeta) => void;
 }
-
-interface PendingImage {
-  readonly blob: Blob;
-  readonly previewUrl: string;
-  readonly fileName: string;
-  readonly sizeKb: number;
-}
-
-const CONFIDENCE_LABELS: Record<ModelMatchCandidate['confidenceLevel'], string> = {
-  high: '高匹配',
-  medium: '参考匹配',
-  low: '弱相关',
-};
 
 function formatKb(bytes: number): number {
   return Math.max(1, Math.round(bytes / 1024));
@@ -614,110 +602,18 @@ export function CustomWrongDialog({
               </p>
             </div>
 
-            <div
-              onDragOver={handleDragOver}
-              onDragLeave={handleDragLeave}
-              onDrop={handleDrop}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[14px] font-medium text-ink">原题照片 / 截图（可选）</span>
-                <span className="text-[12px] text-ink/45">
-                  支持选图、拖拽或 Ctrl+V 粘贴截图 · 本地压缩存 IndexedDB
-                </span>
-              </div>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/jpeg,image/png,image/webp,image/gif"
-                onChange={handleFileChange}
-                className="sr-only"
-                aria-label="上传原题图片"
-              />
-              {pendingImage ? (
-                <div
-                  className={`mt-1.5 space-y-2 border p-3 transition-colors ${
-                    isDragActive ? 'border-ink bg-mark/40' : 'border-ink/20 bg-mist/40'
-                  }`}
-                >
-                  {pendingImage.previewUrl ? (
-                    <img
-                      src={pendingImage.previewUrl}
-                      alt="待保存的原题图片预览"
-                      className="block max-h-44 w-full border border-ink/15 bg-paper object-contain"
-                    />
-                  ) : null}
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-ink/60">
-                    <span>
-                      {isDragActive
-                        ? '松开鼠标即可替换为新图片'
-                        : `${pendingImage.fileName}（已压缩至约 ${pendingImage.sizeKb} KB）`}
-                    </span>
-                    <div className="flex items-center gap-3">
-                      <button
-                        type="button"
-                        onClick={() => fileInputRef.current?.click()}
-                        className="text-ink hover:underline"
-                      >
-                        更换图片
-                      </button>
-                      <button
-                        type="button"
-                        onClick={removeImage}
-                        className="text-signal hover:underline"
-                      >
-                        移除图片
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ) : retainedImageId ? (
-                <div
-                  className={`mt-1.5 space-y-2 border p-3 transition-colors ${
-                    isDragActive ? 'border-ink bg-mark/40' : 'border-ink/20 bg-mist/40'
-                  }`}
-                >
-                  <CustomImagePreview imageId={retainedImageId} compact zoomable={false} />
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-ink/60">
-                    <span>
-                      {isDragActive ? '松开鼠标即可替换为新图片' : '当前已保存的原题图片'}
-                    </span>
-                    <div className="flex items-center gap-3">
-                      <button
-                        type="button"
-                        onClick={() => fileInputRef.current?.click()}
-                        className="text-ink hover:underline"
-                      >
-                        更换图片
-                      </button>
-                      <button
-                        type="button"
-                        onClick={removeImage}
-                        className="text-signal hover:underline"
-                      >
-                        移除图片
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  disabled={imageProcessing}
-                  onClick={() => fileInputRef.current?.click()}
-                  className={`mt-1.5 flex min-h-[48px] w-full items-center justify-center border border-dashed px-4 py-2.5 text-[14px] transition-colors disabled:cursor-wait ${
-                    isDragActive
-                      ? 'border-ink bg-mark/50 font-medium text-ink'
-                      : 'border-ink/35 bg-mist/30 text-ink/75 hover:border-ink hover:bg-mist/60 hover:text-ink'
-                  }`}
-                >
-                  {imageProcessing
-                    ? '正在压缩图片…'
-                    : isDragActive
-                      ? '松开鼠标即可上传原题图片'
-                      : '选择、拖拽或拍摄原题图片（也可直接 Ctrl+V 粘贴截图）'}
-                </button>
-              )}
-            </div>
+            <ImageUploadField
+              pendingImage={pendingImage}
+              retainedImageId={retainedImageId}
+              isDragActive={isDragActive}
+              imageProcessing={imageProcessing}
+              fileInputRef={fileInputRef}
+              handleFileChange={handleFileChange}
+              handleDragOver={handleDragOver}
+              handleDragLeave={handleDragLeave}
+              handleDrop={handleDrop}
+              removeImage={removeImage}
+            />
 
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
@@ -775,139 +671,18 @@ export function CustomWrongDialog({
               </p>
             ) : null}
 
-            {candidates.length > 0 ? (
-              <div className="space-y-2" aria-label="自动推荐匹配题型">
-                <p className="text-[13px] font-medium text-ink/70">
-                  自动推荐匹配题型（点击确认或下方改选）
-                </p>
-                <div className="space-y-1.5">
-                  {candidates.map((candidate) => {
-                    const isSelected = selectedTemplateId === candidate.template.id;
-                    return (
-                      <button
-                        key={candidate.template.id}
-                        type="button"
-                        aria-pressed={isSelected}
-                        onClick={() => pickCandidate(candidate)}
-                        className={`block w-full border px-3 py-2.5 text-left transition-colors ${
-                          isSelected
-                            ? 'border-ink bg-mark/70'
-                            : 'border-ink/20 bg-paper hover:border-ink/50 hover:bg-mist/50'
-                        }`}
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-[14px] font-medium text-ink">
-                            <span className="mr-1.5 font-mono text-[13px] text-ink/60">
-                              {candidate.template.id}
-                            </span>
-                            {candidate.template.title}
-                          </span>
-                          <span
-                            className={`border px-1.5 py-0.5 text-[11px] leading-4 ${
-                              candidate.confidenceLevel === 'high'
-                                ? 'border-ink bg-ink text-paper'
-                                : 'border-ink/25 text-ink/65'
-                            }`}
-                          >
-                            {CONFIDENCE_LABELS[candidate.confidenceLevel]}
-                          </span>
-                        </div>
-                        <p className="mt-1 text-[12px] leading-5 text-ink/65">
-                          {candidate.featureSummary}
-                        </p>
-                        {candidate.matchedTerms.length > 0 ? (
-                          <p className="mt-1 text-[12px] text-ink/50">
-                            命中特征：{candidate.matchedTerms.join('、')}
-                          </p>
-                        ) : null}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            ) : null}
-
-            {/* 手动按模块浏览全部题模型 */}
-            <div className="space-y-2 border border-ink/15 bg-mist/25 p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[13px] font-medium text-ink/75">
-                  全部题模型浏览（共 {bank.length} 类）
-                </span>
-                <input
-                  type="search"
-                  value={manualQuery}
-                  onChange={(event) => setManualQuery(event.target.value)}
-                  placeholder="按题号或关键词筛选"
-                  aria-label="筛选题模型"
-                  className="w-44 border border-ink/25 bg-paper px-2.5 py-1 text-[13px] text-ink placeholder:text-ink/35"
-                />
-              </div>
-
-              <div role="group" aria-label="按模块筛选题模型" className="flex flex-wrap gap-1.5">
-                {(['all', ...PHYSICS_MODULES] as const).map((mod) => {
-                  const active = moduleFilter === mod;
-                  return (
-                    <button
-                      key={mod}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => setModuleFilter(mod)}
-                      className={`min-h-[34px] border px-2.5 text-[12px] ${
-                        active
-                          ? 'border-ink bg-ink font-medium text-paper'
-                          : 'border-ink/20 bg-paper text-ink/70 hover:border-ink/50 hover:text-ink'
-                      }`}
-                    >
-                      {mod === 'all' ? '全部' : mod}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="max-h-48 space-y-1 overflow-y-auto pr-1">
-                {manualCatalog.length === 0 ? (
-                  <p className="py-4 text-center text-[13px] text-ink/50">
-                    当前筛选下没有匹配的题模型，请换一个模块或清空关键词。
-                  </p>
-                ) : (
-                  manualCatalog.map((item) => {
-                    const isSelected = selectedTemplateId === item.id;
-                    const meta = getTemplateMatchMeta(item.id);
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        aria-pressed={isSelected}
-                        onClick={() => pickManualTemplate(item.id)}
-                        className={`block w-full border px-2.5 py-2 text-left ${
-                          isSelected
-                            ? 'border-ink bg-mark/70'
-                            : 'border-ink/15 bg-paper hover:border-ink/45 hover:bg-mist/50'
-                        }`}
-                      >
-                        <div className="flex flex-wrap items-baseline justify-between gap-2">
-                          <span className="text-[13px] font-medium text-ink">
-                            <span className="mr-1.5 font-mono text-[12px] text-ink/55">
-                              {item.id}
-                            </span>
-                            {item.title}
-                          </span>
-                          <span className="text-[11px] text-ink/45">
-                            {item.module}
-                            {item.diagram ? ' · 含图' : ''}
-                          </span>
-                        </div>
-                        {meta ? (
-                          <p className="mt-0.5 text-[12px] leading-5 text-ink/55">
-                            {meta.featureSummary}
-                          </p>
-                        ) : null}
-                      </button>
-                    );
-                  })
-                )}
-              </div>
-            </div>
+            <TemplatePicker
+              bank={bank}
+              candidates={candidates}
+              manualCatalog={manualCatalog}
+              selectedTemplateId={selectedTemplateId}
+              moduleFilter={moduleFilter}
+              manualQuery={manualQuery}
+              setModuleFilter={setModuleFilter}
+              setManualQuery={setManualQuery}
+              pickCandidate={pickCandidate}
+              pickManualTemplate={pickManualTemplate}
+            />
 
             {isTemplateChanged && editingRecord ? (
               <p
