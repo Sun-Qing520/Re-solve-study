@@ -9,10 +9,17 @@ import { isTaskActive, variantModeLabel } from '../lib/variantFlow';
 import { isVariantTemplateId } from '../lib/variants/index';
 import type { MutationResult } from '../lib/wrongQuestionStore';
 import type { QuestionTemplate } from '../types/question';
-import type { WrongQuestion } from '../types/wrongQuestion';
+import type { ModelMatchMethod, WrongQuestion } from '../types/wrongQuestion';
+import { CustomImagePreview } from './CustomImagePreview';
 import { MathText } from './MathText';
 import { NoteEditor } from './NoteEditor';
 import { QuestionDiagram } from './QuestionDiagram';
+
+const MATCH_METHOD_LABELS: Record<ModelMatchMethod, string> = {
+  manual: '手动选择归类',
+  keyword_suggested: '特征词推荐匹配',
+  auto_recognized: '自动识别匹配',
+};
 
 interface WrongRecordCardProps {
   readonly record: WrongQuestion;
@@ -91,6 +98,7 @@ export function WrongRecordCard({
   const needsNow =
     record.status === 'needs_diagnosis' || record.status === 'needs_practice' || reviewDue;
   const demo = isDemoRecord(record);
+  const custom = record.customQuestion;
 
   return (
     <li className="border-b border-ink/10 py-6">
@@ -106,6 +114,11 @@ export function WrongRecordCard({
           </span>
           <span className="font-mono text-[13px] text-ink/45">{question.id}</span>
           <h3 className="min-w-0 text-base font-medium leading-6 text-ink">{question.title}</h3>
+          {custom ? (
+            <span className="border border-ink/35 bg-mark/60 px-1.5 py-0.5 text-[11px] font-medium leading-4 text-ink">
+              自有错题{custom.sourceLabel ? ` · ${custom.sourceLabel}` : ''}
+            </span>
+          ) : null}
           {demo ? (
             <span className="border border-ink/20 px-1 py-0.5 text-[11px] leading-4 text-ink/45">
               演示
@@ -118,17 +131,33 @@ export function WrongRecordCard({
         </p>
 
         <dl className="mt-3 grid gap-x-4 gap-y-1.5 text-[15px] leading-7 text-ink/80 sm:grid-cols-[7rem_minmax(0,1fr)]">
-          <dt className="font-kai text-[13px] leading-6 text-ink/45">当时错选</dt>
-          <dd>
-            {record.originalWrongOptionId}（
-            <MathText
-              text={
-                question.options.find((option) => option.id === record.originalWrongOptionId)
-                  ?.text ?? ''
-              }
-            />
-            ）
-          </dd>
+          {custom ? (
+            <>
+              <dt className="font-kai text-[13px] leading-6 text-ink/45">原题来源</dt>
+              <dd>
+                <span>{custom.sourceLabel || '个人试卷 / 练习册'}</span>
+                {custom.myWrongAnswer ? (
+                  <span className="ml-2 text-[13px] text-ink/60">
+                    （曾写：{custom.myWrongAnswer}）
+                  </span>
+                ) : null}
+              </dd>
+            </>
+          ) : (
+            <>
+              <dt className="font-kai text-[13px] leading-6 text-ink/45">当时错选</dt>
+              <dd>
+                {record.originalWrongOptionId}（
+                <MathText
+                  text={
+                    question.options.find((option) => option.id === record.originalWrongOptionId)
+                      ?.text ?? ''
+                  }
+                />
+                ）
+              </dd>
+            </>
+          )}
           <dt className="font-kai text-[13px] leading-6 text-ink/45">自评错因</dt>
           <dd>
             {record.selfReportedErrorType
@@ -161,6 +190,28 @@ export function WrongRecordCard({
           note={record.note}
           onSave={(nextNote) => onSaveNote(record.id, nextNote)}
         />
+
+        {custom ? (
+          <details className="mt-2 border-t border-ink/10">
+            <summary className="flex min-h-[44px] cursor-pointer items-center text-[14px] font-medium text-ink/75">
+              <span className="note-underline">
+                查看我录入的原题{custom.imageId ? '（含原图）' : ''}
+              </span>
+            </summary>
+            <div className="space-y-2.5 bg-mist/50 px-4 py-3 text-[14px] leading-6 text-ink">
+              {custom.stemText ? (
+                <p className="whitespace-pre-wrap">{custom.stemText}</p>
+              ) : null}
+              {custom.imageId ? <CustomImagePreview imageId={custom.imageId} compact /> : null}
+              <p className="text-[12px] leading-5 text-ink/50">
+                归类方式：{MATCH_METHOD_LABELS[custom.matchMethod]}
+                {custom.matchedTerms && custom.matchedTerms.length > 0
+                  ? ` · 命中特征：${custom.matchedTerms.join('、')}`
+                  : ''}
+              </p>
+            </div>
+          </details>
+        ) : null}
 
         {shownVariant ? (
           <details className="mt-2 border-t border-ink/10">

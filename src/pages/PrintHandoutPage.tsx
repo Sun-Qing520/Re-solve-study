@@ -163,6 +163,11 @@ export function PrintHandoutPage() {
                   <span className="font-mono">{item.templateId}</span>
                   <span>{item.module}</span>
                   <span className="font-medium text-ink">{item.title}</span>
+                  {item.customSourceLabel !== undefined ? (
+                    <span className="border border-ink/30 px-1 text-[11px]">
+                      自有错题{item.customSourceLabel ? ` · ${item.customSourceLabel}` : ''}
+                    </span>
+                  ) : null}
                   {item.isVariant ? (
                     <span className="border border-ink/25 px-1 text-[11px]">变式</span>
                   ) : null}
@@ -213,9 +218,13 @@ export function PrintHandoutPage() {
                 <div className="mt-3 border-t border-dashed border-ink/20 pt-2.5 text-[13px] leading-6 text-ink/85">
                   <p>
                     <span className="font-semibold text-ink">正确答案：{item.correctOptionId}</span>
-                    <span className="ml-3 text-ink/60">
-                      （原题曾错选：{item.originalWrongOptionId}）
-                    </span>
+                    {item.originalWrongOptionId ? (
+                      <span className="ml-3 text-ink/60">
+                        （原题曾错选：{item.originalWrongOptionId}）
+                      </span>
+                    ) : (
+                      <span className="ml-3 text-ink/60">（自有错题归类变式复训）</span>
+                    )}
                   </p>
                   <p className="mt-1 text-ink/75">
                     <span className="font-medium text-ink">易错提醒：</span>

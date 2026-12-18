@@ -4,6 +4,11 @@ import { downloadBackupFile } from '../components/BackupDialog';
 import { createDemoRecords, isDemoRecord } from '../data/demoRecords';
 import { ERROR_TYPE_LABELS } from '../data/labels';
 import { findQuestionById } from '../data/questions';
+import {
+  clearAllCustomImages,
+  collectReferencedImageIds,
+  pruneUnusedCustomImages,
+} from '../lib/imageStore';
 import { countByStatus, filterRecords, WRONG_QUESTION_FILTERS } from '../lib/reviewStats';
 import type { WrongQuestionFilter } from '../lib/reviewStats';
 import { PHYSICS_MODULES } from '../types/question';
@@ -124,6 +129,7 @@ export function useWrongBook() {
     const removed = records.length;
     const result = store.clearAll();
     screeningStore.clearAll();
+    void clearAllCustomImages();
     setConfirmClear(false);
     setShowTodayJump(false);
     setAnnouncement(
@@ -136,6 +142,7 @@ export function useWrongBook() {
   function loadDemo() {
     const replaced = records.length;
     const result = store.loadDemoRecords();
+    void pruneUnusedCustomImages(collectReferencedImageIds(store.getSnapshot().records));
     setConfirmDemo(false);
     if (result.ok) {
       setShowTodayJump(true);

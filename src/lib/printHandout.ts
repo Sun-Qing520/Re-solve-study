@@ -18,7 +18,9 @@ export interface PrintHandoutItem {
   readonly errorTypeLabel: string;
   readonly recurrenceCount: number;
   readonly note: string;
-  readonly originalWrongOptionId: OptionId;
+  readonly originalWrongOptionId: OptionId | null;
+  readonly customSourceLabel?: string;
+  readonly customStemText?: string;
   readonly isVariant: boolean;
   readonly variantSeed: number | null;
   readonly stem: string;
@@ -65,6 +67,12 @@ export function buildPrintHandoutItems(
       recurrenceCount: record.recurrenceCount,
       note: record.note,
       originalWrongOptionId: record.originalWrongOptionId,
+      ...(record.customQuestion
+        ? {
+            customSourceLabel: record.customQuestion.sourceLabel,
+            customStemText: record.customQuestion.stemText,
+          }
+        : {}),
       isVariant: snapshot !== undefined,
       variantSeed: snapshot?.seed ?? null,
       stem: view.stem,

@@ -7,6 +7,7 @@ import { ERROR_TYPES } from '../types/question';
 import type { ErrorType, QuestionTemplate } from '../types/question';
 import type { WrongQuestion } from '../types/wrongQuestion';
 import { Button } from './Button';
+import { CustomImagePreview } from './CustomImagePreview';
 import { MathText } from './MathText';
 import { Modal } from './Modal';
 
@@ -57,8 +58,10 @@ export function DiagnosisDialog({
     }
   }
 
-  const chosenOptionText =
-    question.options.find((option) => option.id === record.originalWrongOptionId)?.text ?? '';
+  const chosenOptionText = record.originalWrongOptionId
+    ? (question.options.find((option) => option.id === record.originalWrongOptionId)?.text ?? '')
+    : '';
+  const custom = record.customQuestion;
 
   return (
     <Modal
@@ -81,16 +84,35 @@ export function DiagnosisDialog({
         </>
       }
     >
-      <div className="border border-ink/15 bg-mist/70 px-3 py-2.5 text-[15px] leading-7 text-ink">
-        <p>
-          你当时选错：<span className="font-semibold">{record.originalWrongOptionId}</span>（
-          <MathText text={chosenOptionText} />）
-        </p>
-        {record.note ? <p className="mt-1 text-[13px] text-ink/60">备注：{record.note}</p> : null}
+      <div className="space-y-2 border border-ink/15 bg-mist/70 px-3 py-2.5 text-[15px] leading-7 text-ink">
+        {custom ? (
+          <>
+            <p className="text-[13px] font-medium text-ink/70">
+              自有错题{custom.sourceLabel ? ` · ${custom.sourceLabel}` : ''}
+            </p>
+            {custom.stemText ? (
+              <p className="whitespace-pre-wrap text-[14px] leading-6 text-ink">{custom.stemText}</p>
+            ) : null}
+            {custom.imageId ? (
+              <CustomImagePreview imageId={custom.imageId} compact />
+            ) : null}
+            {custom.myWrongAnswer ? (
+              <p className="text-[13px] text-ink/65">当时错解：{custom.myWrongAnswer}</p>
+            ) : null}
+          </>
+        ) : (
+          <p>
+            你当时选错：<span className="font-semibold">{record.originalWrongOptionId}</span>（
+            <MathText text={chosenOptionText} />）
+          </p>
+        )}
+        {record.note ? <p className="text-[13px] text-ink/60">备注：{record.note}</p> : null}
       </div>
 
       <div>
-        <p className="font-kai text-[15px] text-ink/70">基于典型误选的规则建议</p>
+        <p className="font-kai text-[15px] text-ink/70">
+          {custom ? '基于所挂题模型的易错参考' : '基于典型误选的规则建议'}
+        </p>
         <MathText
           text={advice.suggestion}
           className="mt-1.5 block text-[15px] leading-7 text-ink/75"

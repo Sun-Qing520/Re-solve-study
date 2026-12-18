@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { CustomImagePreview } from '../components/CustomImagePreview';
 import { MasteredSelfTest } from '../components/MasteredSelfTest';
 import { MathText } from '../components/MathText';
 import { PracticeFeedbackSection } from '../components/practice/PracticeFeedbackSection';
@@ -206,6 +207,33 @@ export function PracticePage() {
       {/* 纯净试卷区：只留题干与 4 个选项（阶段掌握正在回炉盲测时收起旧题面） */}
       {!selfTesting ? (
         <>
+          {record.customQuestion ? (
+            <details className="mt-6 border border-ink/15 bg-mist/35 px-4 py-1.5">
+              <summary className="flex min-h-[40px] cursor-pointer items-center justify-between gap-2 text-[14px] font-medium text-ink/75">
+                <span className="note-underline">
+                  对照我录入的原题
+                  {record.customQuestion.sourceLabel ? `（${record.customQuestion.sourceLabel}）` : ''}
+                </span>
+                <span className="text-[12px] font-normal text-ink/45">
+                  当前按 {question.id} 同型变式复训
+                </span>
+              </summary>
+              <div className="space-y-2.5 border-t border-ink/10 py-3 text-[14px] leading-6 text-ink">
+                {record.customQuestion.stemText ? (
+                  <p className="whitespace-pre-wrap">{record.customQuestion.stemText}</p>
+                ) : null}
+                {record.customQuestion.imageId ? (
+                  <CustomImagePreview imageId={record.customQuestion.imageId} compact />
+                ) : null}
+                {record.customQuestion.myWrongAnswer ? (
+                  <p className="text-[13px] text-ink/60">
+                    当时错解：{record.customQuestion.myWrongAnswer}
+                  </p>
+                ) : null}
+              </div>
+            </details>
+          ) : null}
+
           <section className="mt-8" aria-label="题目">
             <MathText text={displayView.stem} className="block text-[18px] leading-9 text-ink" />
             {displayView.diagram ? <QuestionDiagram diagram={displayView.diagram} /> : null}

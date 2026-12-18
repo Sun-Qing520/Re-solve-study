@@ -10,6 +10,7 @@ import {
   serializeBackup,
 } from '../lib/backup';
 import type { BackupImportMode, BackupParseSummary } from '../lib/backup';
+import { collectReferencedImageIds, pruneUnusedCustomImages } from '../lib/imageStore';
 import { Button } from './Button';
 import { Modal } from './Modal';
 
@@ -103,6 +104,7 @@ export function BackupDialog({ open, onClose, onImported }: BackupDialogProps) {
     if (mode === 'replace') {
       const outcome = store.replaceAll(preview.wrongQuestions);
       screeningStore.replaceAll(preview.screenedPassedIds);
+      void pruneUnusedCustomImages(collectReferencedImageIds(preview.wrongQuestions));
       if (preview.scoreBand !== undefined) {
         if (preview.scoreBand === null) {
           scoreStore.selectAllDifficulties();
