@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, ClipboardEvent, DragEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getTemplateMatchMeta } from '../data/templateMatchMeta';
@@ -121,7 +121,9 @@ export function CustomWrongDialog({
     readonly title: string;
   } | null>(null);
 
-  openRef.current = open;
+  useLayoutEffect(() => {
+    openRef.current = open;
+  }, [open]);
 
   // 打开弹窗时初始化表单（新建清空 / 编辑回填）；递增序号使前一次未完成的异步压缩自动失效
   useEffect(() => {

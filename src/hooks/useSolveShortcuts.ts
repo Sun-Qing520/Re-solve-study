@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { resolveSolveShortcut, type SolveShortcutAction } from '../lib/solveShortcuts';
 
 /**
@@ -10,7 +10,9 @@ export function useSolveShortcuts(
   enabled = true,
 ): void {
   const handlerRef = useRef(onAction);
-  handlerRef.current = onAction;
+  useLayoutEffect(() => {
+    handlerRef.current = onAction;
+  });
 
   useEffect(() => {
     if (!enabled) {
