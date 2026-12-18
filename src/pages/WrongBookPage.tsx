@@ -53,11 +53,14 @@ export function WrongBookPage() {
     confirmClear,
     confirmDemo,
     backupOpen,
+    editingRecord,
+    deletingRecord,
     announcement,
     showTodayJump,
     setConfirmClear,
     setConfirmDemo,
     setBackupOpen,
+    setDeletingRecord,
     closeFocus,
     applyFilter,
     applyModuleFilter,
@@ -66,11 +69,24 @@ export function WrongBookPage() {
     requestLoadDemo,
     loadDemo,
     openDiagnosis,
+    openEditCustom,
+    closeEditCustom,
+    handleCustomSaved,
+    requestDeleteRecord,
+    confirmDeleteRecord,
     primaryAction,
     updateNote,
     handleDiagnosisConfirmed,
     handleBackupImported,
   } = useWrongBook();
+
+  const deletingQuestion = deletingRecord ? findQuestionById(deletingRecord.templateId) : undefined;
+  const customDialogOpen = customEntryOpen || editingRecord !== null;
+
+  function closeCustomDialog() {
+    setCustomEntryOpen(false);
+    closeEditCustom();
+  }
 
   return (
     <WorkbenchPage
@@ -327,6 +343,8 @@ export function WrongBookPage() {
                 now={now}
                 onPrimaryAction={primaryAction}
                 onOpenDiagnosis={openDiagnosis}
+                onEditCustom={openEditCustom}
+                onRequestDelete={requestDeleteRecord}
                 onSaveNote={updateNote}
               />
             );
@@ -345,8 +363,40 @@ export function WrongBookPage() {
       ) : null}
 
       <CustomWrongDialog
-        open={customEntryOpen}
-        onClose={() => setCustomEntryOpen(false)}
+        open={customDialogOpen}
+        editingRecord={editingRecord}
+        onClose={closeCustomDialog}
+        onSaved={handleCustomSaved}
+      />
+
+      <ConfirmDialog
+        open={deletingRecord !== null}
+        tone="danger"
+        title="确认删除这条错题记录？"
+        description={
+          deletingRecord ? (
+            <>
+              <p>
+                即将删除{' '}
+                <span className="font-mono">{deletingRecord.templateId}</span>
+                {deletingQuestion ? ` ${deletingQuestion.title}` : ''}
+                {deletingRecord.customQuestion?.sourceLabel
+                  ? `（自有错题 · ${deletingRecord.customQuestion.sourceLabel}）`
+                  : ''}
+                。
+              </p>
+              <p className="mt-2">
+                该记录的错因定位、复训/回测历史、个人笔记
+                {deletingRecord.customQuestion?.imageId ? '以及本地原题图片' : ''}
+                都会从当前浏览器永久移除，操作无法撤销。
+              </p>
+            </>
+          ) : null
+        }
+        confirmLabel="确认删除"
+        cancelLabel="取消"
+        onConfirm={confirmDeleteRecord}
+        onCancel={() => setDeletingRecord(null)}
       />
 
       <BackupDialog

@@ -27,6 +27,8 @@ interface WrongRecordCardProps {
   readonly now: Date;
   readonly onPrimaryAction: (record: WrongQuestion) => void;
   readonly onOpenDiagnosis: (record: WrongQuestion) => void;
+  readonly onEditCustom: (record: WrongQuestion) => void;
+  readonly onRequestDelete: (record: WrongQuestion) => void;
   readonly onSaveNote: (recordId: string, note: string) => MutationResult;
 }
 
@@ -89,6 +91,8 @@ export function WrongRecordCard({
   now,
   onPrimaryAction,
   onOpenDiagnosis,
+  onEditCustom,
+  onRequestDelete,
   onSaveNote,
 }: WrongRecordCardProps) {
   const taskActive = isTaskActive(record, now);
@@ -185,7 +189,7 @@ export function WrongRecordCard({
         </p>
 
         <NoteEditor
-          key={`${record.id}-${record.updatedAt}`}
+          key={`${record.id}-${record.updatedAt}-${record.note}`}
           recordId={record.id}
           note={record.note}
           onSave={(nextNote) => onSaveNote(record.id, nextNote)}
@@ -246,23 +250,43 @@ export function WrongRecordCard({
           </details>
         ) : null}
 
-        <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
-          {record.status === 'needs_practice' ? (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {custom ? (
+              <button
+                type="button"
+                onClick={() => onEditCustom(record)}
+                className="inline-flex min-h-[44px] items-center justify-center border border-ink/25 px-3 text-[14px] text-ink/75 hover:border-ink hover:bg-mist hover:text-ink"
+              >
+                编辑 / 改挂
+              </button>
+            ) : null}
             <button
               type="button"
-              onClick={() => onOpenDiagnosis(record)}
-              className="inline-flex min-h-[44px] items-center justify-center border border-ink/30 px-4 text-[15px] font-medium text-ink hover:border-ink hover:bg-mist"
+              onClick={() => onRequestDelete(record)}
+              className="inline-flex min-h-[44px] items-center justify-center border border-ink/20 px-3 text-[14px] text-ink/55 hover:border-signal hover:text-signal"
             >
-              重新定位错因
+              删除
             </button>
-          ) : null}
-          <button
-            type="button"
-            onClick={() => onPrimaryAction(record)}
-            className="inline-flex min-h-[44px] items-center justify-center border border-ink bg-ink px-4 text-[15px] font-medium text-paper hover:bg-ink/80 active:bg-ink/70"
-          >
-            {actionLabel(record, now)}
-          </button>
+          </div>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {record.status === 'needs_practice' ? (
+              <button
+                type="button"
+                onClick={() => onOpenDiagnosis(record)}
+                className="inline-flex min-h-[44px] items-center justify-center border border-ink/30 px-4 text-[15px] font-medium text-ink hover:border-ink hover:bg-mist"
+              >
+                重新定位错因
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => onPrimaryAction(record)}
+              className="inline-flex min-h-[44px] items-center justify-center border border-ink bg-ink px-4 text-[15px] font-medium text-paper hover:bg-ink/80 active:bg-ink/70"
+            >
+              {actionLabel(record, now)}
+            </button>
+          </div>
         </div>
       </article>
     </li>

@@ -272,4 +272,67 @@ describe('核心闭环：录错题 → 自评 → 复训 → 回测', () => {
       resetQuestionRecognizer();
     }
   });
+
+  it('自有错题支持同模型编辑保进度、改挂新模型重置进度以及单条删除', async () => {
+    const user = userEvent.setup();
+    const { onlyRecord, currentOptions } = await bootApp('/wrong');
+
+    // 1. 录入自有错题（T07）并完成自评与复训进入待回测
+    await user.click(screen.getAllByRole('button', { name: '+ 录入我的错题' })[0]);
+    const createDialog = screen.getByRole('dialog', { name: '录入我的错题' });
+    await user.type(within(createDialog).getByLabelText('题目来源（可选）'), '一模 T7');
+    await user.type(
+      within(createDialog).getByLabelText('原题题干或物理关键词'),
+      '两滑块完全非弹性碰撞粘在一起共速求动能损失',
+    );
+    expect(await within(createDialog).findByText(/已选：T07/)).toBeTruthy();
+    await user.click(within(createDialog).getByRole('button', { name: '存入错题本' }));
+
+    const saved = await screen.findByRole('dialog', { name: '自有错题已加入错题本' });
+    await user.click(within(saved).getByRole('button', { name: '开始错因自评' }));
+    const diagnosis = await screen.findByRole('dialog', { name: '错因自评' });
+    await user.click(within(diagnosis).getByRole('button', { name: '确认并立即复训 →' }));
+
+    await screen.findByRole('button', { name: '提交答案' });
+    await user.click(radioByValue(currentOptions().correct));
+    await user.click(screen.getByRole('button', { name: '提交答案' }));
+    expect(onlyRecord().status).toBe('waiting_review');
+    expect(onlyRecord().attempts).toHaveLength(1);
+
+    // 2. 回到错题本：编辑来源（同模型 T07）应完整保留待回测状态与历史尝试
+    await user.click(screen.getByRole('link', { name: '← 返回' }));
+    await user.click(screen.getByRole('link', { name: /错题本/ }));
+    await user.click(screen.getByRole('button', { name: '编辑 / 改挂' }));
+
+    const editDialog = screen.getByRole('dialog', { name: '编辑自有错题 / 改挂题模型' });
+    const sourceInput = within(editDialog).getByLabelText('题目来源（可选）');
+    await user.clear(sourceInput);
+    await user.type(sourceInput, '一模 T7（订正版）');
+    await user.click(within(editDialog).getByRole('button', { name: '保存修改' }));
+
+    expect(await screen.findByText(/自有错题 · 一模 T7（订正版）/)).toBeTruthy();
+    expect(onlyRecord().status).toBe('waiting_review');
+    expect(onlyRecord().attempts).toHaveLength(1);
+
+    // 3. 再次编辑并改挂到 T25：应展示重置提醒，保存后状态重置回待定位且历史尝试清空
+    await user.click(screen.getByRole('button', { name: '编辑 / 改挂' }));
+    const rebindDialog = screen.getByRole('dialog', { name: '编辑自有错题 / 改挂题模型' });
+    const filterInput = within(rebindDialog).getByLabelText('筛选题模型');
+    await user.type(filterInput, 'T25');
+    await user.click(within(rebindDialog).getByRole('button', { name: /T25/ }));
+
+    expect(within(rebindDialog).getByText(/改挂为 T25 会重置/)).toBeTruthy();
+    await user.click(within(rebindDialog).getByRole('button', { name: '保存修改' }));
+
+    expect(onlyRecord().templateId).toBe('T25');
+    expect(onlyRecord().status).toBe('needs_diagnosis');
+    expect(onlyRecord().attempts).toHaveLength(0);
+
+    // 4. 单条删除该错题：二次确认后错题本归零
+    await user.click(screen.getByRole('button', { name: '删除' }));
+    const confirmDelete = screen.getByRole('dialog', { name: '确认删除这条错题记录？' });
+    await user.click(within(confirmDelete).getByRole('button', { name: '确认删除' }));
+
+    expect(await screen.findByText('还没有录入错题')).toBeTruthy();
+  });
 });

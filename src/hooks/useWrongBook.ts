@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { downloadBackupFile } from '../components/BackupDialog';
+import type { CustomWrongSavedMeta } from '../components/CustomWrongDialog';
 import { createDemoRecords, isDemoRecord } from '../data/demoRecords';
 import { ERROR_TYPE_LABELS } from '../data/labels';
 import { findQuestionById } from '../data/questions';
 import {
   clearAllCustomImages,
   collectReferencedImageIds,
+  deleteCustomImage,
   pruneUnusedCustomImages,
 } from '../lib/imageStore';
 import { countByStatus, filterRecords, WRONG_QUESTION_FILTERS } from '../lib/reviewStats';
@@ -46,6 +48,8 @@ export function useWrongBook() {
   const [confirmClear, setConfirmClear] = useState(false);
   const [confirmDemo, setConfirmDemo] = useState(false);
   const [backupOpen, setBackupOpen] = useState(false);
+  const [editingRecord, setEditingRecord] = useState<WrongQuestion | null>(null);
+  const [deletingRecord, setDeletingRecord] = useState<WrongQuestion | null>(null);
   const [announcement, setAnnouncement] = useState<string | null>(null);
   const [showTodayJump, setShowTodayJump] = useState(false);
 
@@ -194,6 +198,64 @@ export function useWrongBook() {
     setAnnouncement(message);
   }
 
+  function openEditCustom(record: WrongQuestion) {
+    if (!record.customQuestion) {
+      return;
+    }
+    setEditingRecord(record);
+  }
+
+  function closeEditCustom() {
+    setEditingRecord(null);
+  }
+
+  function handleCustomSaved(_recordId: string, templateId: string, meta: CustomWrongSavedMeta) {
+    if (!meta.edited) {
+      return;
+    }
+    setShowTodayJump(false);
+    setAnnouncement(
+      meta.templateChanged
+        ? `已将自有错题改挂至题模型 ${templateId}，请重新完成错因自评后开始变式复训。`
+        : '已保存自有错题修改，原有错因定位与复习进度保持不变。',
+    );
+  }
+
+  function requestDeleteRecord(record: WrongQuestion) {
+    setDeletingRecord(record);
+  }
+
+  function confirmDeleteRecord() {
+    if (!deletingRecord) {
+      return;
+    }
+    const target = deletingRecord;
+    const oldImageId = target.customQuestion?.imageId;
+    const result = store.deleteRecord(target.id);
+    setDeletingRecord(null);
+    setShowTodayJump(false);
+    if (!result.ok) {
+      setAnnouncement(result.message ?? '删除错题失败，请重试。');
+      return;
+    }
+    if (focusId === target.id) {
+      closeFocus();
+    }
+    if (editingRecord?.id === target.id) {
+      setEditingRecord(null);
+    }
+    if (oldImageId) {
+      const stillReferenced = collectReferencedImageIds(store.getSnapshot().records);
+      if (!stillReferenced.has(oldImageId)) {
+        void deleteCustomImage(oldImageId);
+      }
+    }
+    const label = target.customQuestion?.sourceLabel
+      ? `${target.templateId}（${target.customQuestion.sourceLabel}）`
+      : target.templateId;
+    setAnnouncement(`已删除错题记录 ${label}。`);
+  }
+
   return {
     total,
     records,
@@ -212,11 +274,14 @@ export function useWrongBook() {
     confirmClear,
     confirmDemo,
     backupOpen,
+    editingRecord,
+    deletingRecord,
     announcement,
     showTodayJump,
     setConfirmClear,
     setConfirmDemo,
     setBackupOpen,
+    setDeletingRecord,
     closeFocus,
     applyFilter,
     applyModuleFilter,
@@ -225,6 +290,11 @@ export function useWrongBook() {
     requestLoadDemo,
     loadDemo,
     openDiagnosis,
+    openEditCustom,
+    closeEditCustom,
+    handleCustomSaved,
+    requestDeleteRecord,
+    confirmDeleteRecord,
     primaryAction,
     updateNote: (recordId: string, note: string) => store.updateNote(recordId, note),
     handleDiagnosisConfirmed,
