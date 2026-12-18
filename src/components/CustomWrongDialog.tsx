@@ -5,7 +5,11 @@ import { getTemplateMatchMeta } from '../data/templateMatchMeta';
 import { useQuestionBank } from '../hooks/useQuestionBank';
 import { useWrongQuestions } from '../hooks/useWrongQuestions';
 import { compressQuestionImage } from '../lib/imageCompress';
-import { deleteCustomImage, saveCustomImage } from '../lib/imageStore';
+import {
+  collectReferencedImageIds,
+  deleteCustomImage,
+  saveCustomImage,
+} from '../lib/imageStore';
 import { matchQuestionTemplates } from '../lib/modelMatcher';
 import type { ModelMatchCandidate } from '../lib/modelMatcher';
 import { getQuestionRecognizer } from '../lib/questionRecognizer';
@@ -21,14 +25,22 @@ import { screeningStore } from '../lib/screeningStore';
 import { wrongQuestionStore } from '../lib/wrongQuestionStore';
 import { PHYSICS_MODULES } from '../types/question';
 import type { PhysicsModule } from '../types/question';
-import type { ModelMatchMethod } from '../types/wrongQuestion';
+import type { ModelMatchMethod, WrongQuestion } from '../types/wrongQuestion';
 import { Button } from './Button';
+import { CustomImagePreview } from './CustomImagePreview';
 import { Modal } from './Modal';
+
+export interface CustomWrongSavedMeta {
+  readonly edited: boolean;
+  readonly templateChanged: boolean;
+}
 
 interface CustomWrongDialogProps {
   readonly open: boolean;
   readonly onClose: () => void;
-  readonly onSaved?: (recordId: string, templateId: string) => void;
+  /** 传入已有自有错题时进入「编辑 / 改挂模型」模式，否则为新建录入模式。 */
+  readonly editingRecord?: WrongQuestion | null;
+  readonly onSaved?: (recordId: string, templateId: string, meta: CustomWrongSavedMeta) => void;
 }
 
 interface PendingImage {
@@ -65,7 +77,13 @@ function safeCreateObjectUrl(blob: Blob): string {
  * 2. 通过可插拔识别与特征词匹配引擎实时推荐同型题模型（预留给下阶段 OCR / 视觉识别）；
  * 3. 也支持按物理模块与关键词手动浏览挂靠全部题模型。
  */
-export function CustomWrongDialog({ open, onClose, onSaved }: CustomWrongDialogProps) {
+export function CustomWrongDialog({
+  open,
+  onClose,
+  editingRecord = null,
+  onSaved,
+}: CustomWrongDialogProps) {
+  const isEditing = Boolean(editingRecord?.customQuestion);
   const navigate = useNavigate();
   const { bank } = useQuestionBank();
   const { records } = useWrongQuestions();
@@ -80,6 +98,7 @@ export function CustomWrongDialog({ open, onClose, onSaved }: CustomWrongDialogP
   const [myWrongAnswer, setMyWrongAnswer] = useState('');
   const [note, setNote] = useState('');
   const [pendingImage, setPendingImage] = useState<PendingImage | null>(null);
+  const [retainedImageId, setRetainedImageId] = useState<string | null>(null);
   const [imageProcessing, setImageProcessing] = useState(false);
   const [isDragActive, setIsDragActive] = useState(false);
   const [imageRecognition, setImageRecognition] = useState<RecognitionResult | null>(null);
@@ -87,6 +106,10 @@ export function CustomWrongDialog({ open, onClose, onSaved }: CustomWrongDialogP
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
   const [matchMethod, setMatchMethod] = useState<ModelMatchMethod>('manual');
   const [selectedCandidate, setSelectedCandidate] = useState<ModelMatchCandidate | null>(null);
+  const [preservedMatchMeta, setPreservedMatchMeta] = useState<{
+    readonly confidence?: number;
+    readonly terms?: readonly string[];
+  } | null>(null);
 
   const [moduleFilter, setModuleFilter] = useState<PhysicsModule | 'all'>('all');
   const [manualQuery, setManualQuery] = useState('');
@@ -100,11 +123,37 @@ export function CustomWrongDialog({ open, onClose, onSaved }: CustomWrongDialogP
 
   openRef.current = open;
 
-  // 打开弹窗时重置状态；递增序号使前一次未完成的异步压缩自动失效
+  // 打开弹窗时初始化表单（新建清空 / 编辑回填）；递增序号使前一次未完成的异步压缩自动失效
   useEffect(() => {
     uploadSeqRef.current += 1;
     if (!open) {
       setImageProcessing(false);
+      return;
+    }
+    const existing = editingRecord?.customQuestion;
+    if (editingRecord && existing) {
+      userPickedManuallyRef.current = true;
+      setSourceLabel(existing.sourceLabel);
+      setStemText(existing.stemText);
+      setMyWrongAnswer(existing.myWrongAnswer ?? '');
+      setNote(editingRecord.note);
+      setPendingImage(null);
+      setRetainedImageId(existing.imageId ?? null);
+      setImageProcessing(false);
+      setIsDragActive(false);
+      setImageRecognition(null);
+      setSelectedTemplateId(editingRecord.templateId);
+      setMatchMethod(existing.matchMethod);
+      setSelectedCandidate(null);
+      setPreservedMatchMeta({
+        confidence: existing.matchConfidence,
+        terms: existing.matchedTerms,
+      });
+      setModuleFilter('all');
+      setManualQuery('');
+      setSaving(false);
+      setError(null);
+      setSavedRecord(null);
       return;
     }
     userPickedManuallyRef.current = false;
@@ -113,18 +162,20 @@ export function CustomWrongDialog({ open, onClose, onSaved }: CustomWrongDialogP
     setMyWrongAnswer('');
     setNote('');
     setPendingImage(null);
+    setRetainedImageId(null);
     setImageProcessing(false);
     setIsDragActive(false);
     setImageRecognition(null);
     setSelectedTemplateId('');
     setMatchMethod('manual');
     setSelectedCandidate(null);
+    setPreservedMatchMeta(null);
     setModuleFilter('all');
     setManualQuery('');
     setSaving(false);
     setError(null);
     setSavedRecord(null);
-  }, [open]);
+  }, [open, editingRecord]);
 
   // 单一职责管理 ObjectURL 释放，避免 StrictMode 重复 revoke 或内存泄漏
   useEffect(() => {
@@ -175,7 +226,7 @@ export function CustomWrongDialog({ open, onClose, onSaved }: CustomWrongDialogP
             text: combinedText,
             extraKeywords: imageRecognition?.extractedKeywords,
             moduleHint: imageRecognition?.detectedModule,
-            hasImage: Boolean(pendingImage),
+            hasImage: Boolean(pendingImage || retainedImageId),
             limit: 4,
           },
           bank,
@@ -194,7 +245,7 @@ export function CustomWrongDialog({ open, onClose, onSaved }: CustomWrongDialogP
       suggestedMethod: method,
       recognizerNotice: notice,
     };
-  }, [stemText, imageRecognition, pendingImage, bank]);
+  }, [stemText, imageRecognition, pendingImage, retainedImageId, bank]);
 
   // 未手动改选时：首条达高匹配自动预选，否则清空旧预选防止误归类
   useEffect(() => {
@@ -244,9 +295,19 @@ export function CustomWrongDialog({ open, onClose, onSaved }: CustomWrongDialogP
   const existingForTemplate = useMemo(
     () =>
       selectedTemplateId
-        ? records.find((record) => record.templateId === selectedTemplateId)
+        ? records.find(
+            (record) => record.templateId === selectedTemplateId && record.id !== editingRecord?.id,
+          )
         : undefined,
-    [records, selectedTemplateId],
+    [records, selectedTemplateId, editingRecord?.id],
+  );
+  const isTemplateChanged = Boolean(
+    isEditing && editingRecord && selectedTemplateId && selectedTemplateId !== editingRecord.templateId,
+  );
+  const willResetProgress = Boolean(
+    isTemplateChanged &&
+      editingRecord &&
+      (editingRecord.status !== 'needs_diagnosis' || editingRecord.attempts.length > 0),
   );
 
   async function processImageFile(file: File) {
@@ -328,11 +389,13 @@ export function CustomWrongDialog({ open, onClose, onSaved }: CustomWrongDialogP
     uploadSeqRef.current += 1;
     setImageProcessing(false);
     setPendingImage(null);
+    setRetainedImageId(null);
   }
 
   function pickCandidate(candidate: ModelMatchCandidate) {
     setSelectedTemplateId(candidate.template.id);
     setSelectedCandidate(candidate);
+    setPreservedMatchMeta(null);
     setMatchMethod(suggestedMethod);
     userPickedManuallyRef.current = true;
     setError(null);
@@ -342,6 +405,7 @@ export function CustomWrongDialog({ open, onClose, onSaved }: CustomWrongDialogP
     setSelectedTemplateId(templateId);
     const matchingCandidate = candidates.find((item) => item.template.id === templateId) ?? null;
     setSelectedCandidate(matchingCandidate);
+    setPreservedMatchMeta(null);
     setMatchMethod('manual');
     userPickedManuallyRef.current = true;
     setError(null);
@@ -351,7 +415,8 @@ export function CustomWrongDialog({ open, onClose, onSaved }: CustomWrongDialogP
     if (saving || imageProcessing) {
       return;
     }
-    if (!stemText.trim() && !pendingImage) {
+    const hasAnyImage = Boolean(pendingImage || retainedImageId);
+    if (!stemText.trim() && !hasAnyImage) {
       setError('请至少填写原题题干/关键词，或上传一张错题图片。');
       return;
     }
@@ -360,16 +425,25 @@ export function CustomWrongDialog({ open, onClose, onSaved }: CustomWrongDialogP
       return;
     }
 
+    const matchConfidence = selectedCandidate
+      ? selectedCandidate.confidence
+      : preservedMatchMeta?.confidence;
+    const matchedTerms = selectedCandidate
+      ? selectedCandidate.matchedTerms
+      : preservedMatchMeta?.terms;
+
     const previewCustom = {
       sourceLabel: sourceLabel.trim(),
       stemText: stemText.trim(),
-      ...(pendingImage ? { imageId: 'img-pending-check' } : {}),
+      ...(pendingImage
+        ? { imageId: 'img-pending-check' }
+        : retainedImageId
+          ? { imageId: retainedImageId }
+          : {}),
       ...(myWrongAnswer.trim() ? { myWrongAnswer: myWrongAnswer.trim() } : {}),
       matchMethod,
-      ...(selectedCandidate ? { matchConfidence: selectedCandidate.confidence } : {}),
-      ...(selectedCandidate && selectedCandidate.matchedTerms.length > 0
-        ? { matchedTerms: selectedCandidate.matchedTerms }
-        : {}),
+      ...(matchConfidence !== undefined ? { matchConfidence } : {}),
+      ...(matchedTerms && matchedTerms.length > 0 ? { matchedTerms } : {}),
     };
 
     const problems = validateNewWrongQuestion(
@@ -393,21 +467,53 @@ export function CustomWrongDialog({ open, onClose, onSaved }: CustomWrongDialogP
       if (pendingImage) {
         savedImageId = await saveCustomImage(pendingImage.blob);
       }
+      const finalImageId = savedImageId ?? retainedImageId ?? undefined;
+      const customPayload = {
+        sourceLabel: sourceLabel.trim(),
+        stemText: stemText.trim(),
+        ...(finalImageId ? { imageId: finalImageId } : {}),
+        ...(myWrongAnswer.trim() ? { myWrongAnswer: myWrongAnswer.trim() } : {}),
+        matchMethod,
+        ...(matchConfidence !== undefined ? { matchConfidence } : {}),
+        ...(matchedTerms && matchedTerms.length > 0 ? { matchedTerms } : {}),
+      };
+
+      if (isEditing && editingRecord) {
+        const oldImageId = editingRecord.customQuestion?.imageId;
+        const templateChanged = selectedTemplate.id !== editingRecord.templateId;
+        const result = wrongQuestionStore.updateCustomRecord(editingRecord.id, {
+          templateId: selectedTemplate.id,
+          note,
+          customQuestion: customPayload,
+        });
+        if (!result.ok) {
+          if (savedImageId) {
+            await deleteCustomImage(savedImageId);
+          }
+          setError(result.message ?? '保存修改失败，请重试。');
+          return;
+        }
+        if (templateChanged) {
+          screeningStore.unmarkPassed(selectedTemplate.id);
+        }
+        if (oldImageId && oldImageId !== finalImageId) {
+          const stillReferenced = collectReferencedImageIds(
+            wrongQuestionStore.getSnapshot().records,
+          );
+          if (!stillReferenced.has(oldImageId)) {
+            void deleteCustomImage(oldImageId);
+          }
+        }
+        onSaved?.(editingRecord.id, selectedTemplate.id, { edited: true, templateChanged });
+        onClose();
+        return;
+      }
+
       const result = wrongQuestionStore.addRecord({
         templateId: selectedTemplate.id,
         originalWrongOptionId: null,
         note,
-        customQuestion: {
-          sourceLabel: sourceLabel.trim(),
-          stemText: stemText.trim(),
-          ...(savedImageId ? { imageId: savedImageId } : {}),
-          ...(myWrongAnswer.trim() ? { myWrongAnswer: myWrongAnswer.trim() } : {}),
-          matchMethod,
-          ...(selectedCandidate ? { matchConfidence: selectedCandidate.confidence } : {}),
-          ...(selectedCandidate && selectedCandidate.matchedTerms.length > 0
-            ? { matchedTerms: selectedCandidate.matchedTerms }
-            : {}),
-        },
+        customQuestion: customPayload,
       });
       if (!result.ok || !result.record) {
         if (savedImageId) {
@@ -422,7 +528,7 @@ export function CustomWrongDialog({ open, onClose, onSaved }: CustomWrongDialogP
         templateId: selectedTemplate.id,
         title: selectedTemplate.title,
       });
-      onSaved?.(result.record.id, selectedTemplate.id);
+      onSaved?.(result.record.id, selectedTemplate.id, { edited: false, templateChanged: false });
     } catch (err) {
       if (savedImageId) {
         await deleteCustomImage(savedImageId);
@@ -443,8 +549,12 @@ export function CustomWrongDialog({ open, onClose, onSaved }: CustomWrongDialogP
       <Modal
         open={open && savedRecord === null}
         wide
-        title="录入我的错题"
-        subtitle="记录试卷或练习册上的真实错题，挂靠同型题模型后自动开展变式复训与长周期回测"
+        title={isEditing ? '编辑自有错题 / 改挂题模型' : '录入我的错题'}
+        subtitle={
+          isEditing
+            ? '修改原题文字、原图或备注会保留当前复习进度；改挂到其他题模型将按新模型重新开始定位与复训'
+            : '记录试卷或练习册上的真实错题，挂靠同型题模型后自动开展变式复训与长周期回测'
+        }
         onClose={onClose}
         initialFocusRef={sourceInputRef}
         footer={
@@ -453,7 +563,7 @@ export function CustomWrongDialog({ open, onClose, onSaved }: CustomWrongDialogP
               取消
             </Button>
             <Button variant="primary" onClick={() => void handleSave()} disabled={saving || imageProcessing}>
-              {saving ? '保存中…' : '存入错题本'}
+              {saving ? '保存中…' : isEditing ? '保存修改' : '存入错题本'}
             </Button>
           </>
         }
@@ -539,6 +649,35 @@ export function CustomWrongDialog({ open, onClose, onSaved }: CustomWrongDialogP
                       {isDragActive
                         ? '松开鼠标即可替换为新图片'
                         : `${pendingImage.fileName}（已压缩至约 ${pendingImage.sizeKb} KB）`}
+                    </span>
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="text-ink hover:underline"
+                      >
+                        更换图片
+                      </button>
+                      <button
+                        type="button"
+                        onClick={removeImage}
+                        className="text-signal hover:underline"
+                      >
+                        移除图片
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : retainedImageId ? (
+                <div
+                  className={`mt-1.5 space-y-2 border p-3 transition-colors ${
+                    isDragActive ? 'border-ink bg-mark/40' : 'border-ink/20 bg-mist/40'
+                  }`}
+                >
+                  <CustomImagePreview imageId={retainedImageId} compact zoomable={false} />
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-ink/60">
+                    <span>
+                      {isDragActive ? '松开鼠标即可替换为新图片' : '当前已保存的原题图片'}
                     </span>
                     <div className="flex items-center gap-3">
                       <button
@@ -768,9 +907,22 @@ export function CustomWrongDialog({ open, onClose, onSaved }: CustomWrongDialogP
               </div>
             </div>
 
+            {isTemplateChanged && editingRecord ? (
+              <p
+                role="note"
+                className={`border-l-2 py-2 pl-3 pr-3 text-[13px] leading-6 text-ink ${
+                  willResetProgress ? 'border-signal bg-mist/60' : 'border-ink/40 bg-mist/40'
+                }`}
+              >
+                {willResetProgress
+                  ? `注意：将题模型从 ${editingRecord.templateId} 改挂为 ${selectedTemplateId} 会重置原模型的错因定位、复训/回测进度与历史作答记录，改挂后将从「待定位」重新开始。`
+                  : `将把这道自有错题从 ${editingRecord.templateId} 改挂为 ${selectedTemplateId}，保存后按新模型开展错因自评与变式复训。`}
+              </p>
+            ) : null}
+
             {existingForTemplate ? (
               <p className="text-[12px] leading-5 text-ink/55">
-                提示：题模型 {selectedTemplateId} 在错题本中已有记录，本次录入将作为一条独立的自有错题案例保存。
+                提示：题模型 {selectedTemplateId} 在错题本中已有其他记录，本次保存将保持独立案例。
               </p>
             ) : null}
           </section>
