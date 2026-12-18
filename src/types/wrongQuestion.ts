@@ -108,6 +108,12 @@ export interface NewWrongQuestionInput {
   readonly customQuestion?: CustomQuestionMeta;
 }
 
+export interface UpdateCustomWrongQuestionInput {
+  readonly templateId: string;
+  readonly customQuestion: CustomQuestionMeta;
+  readonly note?: string;
+}
+
 export function isCustomWrongQuestion(record: Pick<WrongQuestion, 'customQuestion'>): boolean {
   return record.customQuestion !== undefined;
 }

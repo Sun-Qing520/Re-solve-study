@@ -2,7 +2,11 @@ import { createDemoRecords } from '../data/demoRecords';
 import { findQuestionById } from '../data/questions';
 import type { ErrorType, OptionId } from '../types/question';
 import type { VariantSnapshot } from '../types/variant';
-import type { NewWrongQuestionInput, WrongQuestion } from '../types/wrongQuestion';
+import type {
+  NewWrongQuestionInput,
+  UpdateCustomWrongQuestionInput,
+  WrongQuestion,
+} from '../types/wrongQuestion';
 import {
   canUnlockNextHint,
   createWrongQuestion,
@@ -10,6 +14,7 @@ import {
   recordReviewAttempt,
   reopenMasteredRecord,
   unlockNextHintLevel,
+  updateCustomWrongQuestion,
   updateDiagnosis,
   updateRecordNote,
   validateNewWrongQuestion,
@@ -41,6 +46,10 @@ export interface WrongQuestionStore {
   findById(id: string): WrongQuestion | undefined;
   findByTemplateId(templateId: string): WrongQuestion | undefined;
   addRecord(input: NewWrongQuestionInput, now?: Date): AddRecordResult;
+  /** 修改自有错题内容或重新改挂题模型。 */
+  updateCustomRecord(id: string, input: UpdateCustomWrongQuestionInput, now?: Date): MutationResult;
+  /** 删除单条错题记录。 */
+  deleteRecord(id: string): MutationResult;
   confirmDiagnosis(id: string, errorType: ErrorType, now?: Date): MutationResult;
   updateNote(id: string, note: string, now?: Date): MutationResult;
   submitAttempt(id: string, selectedOptionId: OptionId, now?: Date, durationSec?: number): MutationResult;
@@ -148,6 +157,22 @@ export function createWrongQuestionStore(storage?: WebStorageLike | null): Wrong
       const record = createWrongQuestion(input, template, now);
       const outcome = persist([...current.records, record], current.problem);
       return { ...outcome, record };
+    },
+
+    updateCustomRecord(id, input, now = new Date()) {
+      const template = findQuestionById(input.templateId);
+      return replaceRecord(id, (record) =>
+        updateCustomWrongQuestion(record, input, template, now),
+      );
+    },
+
+    deleteRecord(id) {
+      const current = ensureLoaded();
+      if (!current.records.some((record) => record.id === id)) {
+        return { ok: false, message: '找不到这条错题记录，请返回错题本刷新。' };
+      }
+      const next = current.records.filter((record) => record.id !== id);
+      return persist(next, current.problem);
     },
 
     confirmDiagnosis(id, errorType, now = new Date()) {

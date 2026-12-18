@@ -8,6 +8,7 @@ import type {
   HintProgress,
   NewWrongQuestionInput,
   PracticeAttempt,
+  UpdateCustomWrongQuestionInput,
   WrongQuestion,
 } from '../types/wrongQuestion';
 import { isReviewDue, reviewDueAt, REVIEW_INTERVAL_DAYS } from './reviewSchedule';
@@ -112,6 +113,10 @@ export function validateNewWrongQuestion(
         custom.matchConfidence > 1)
     ) {
       problems.push('题型匹配置信度超出有效范围。');
+    }
+    const trimmedNote = input.note?.trim() ?? '';
+    if (trimmedNote.length > MAX_NOTE_LENGTH) {
+      problems.push(`复盘笔记不能超过 ${MAX_NOTE_LENGTH} 字（当前 ${trimmedNote.length} 字）。`);
     }
     return problems;
   }
@@ -379,6 +384,66 @@ export function updateRecordNote(
     ...record,
     note: normalized,
     updatedAt: now.toISOString(),
+  };
+}
+
+/**
+ * 更新自有错题的原题内容、图片、备注或重新改挂到另一题模型：
+ * - 若仍挂靠同一题模型：完整保留错因定位、复训/回测进度、变式快照与尝试历史；
+ * - 若改挂到新题模型：清空旧模型的变式快照与作答记录并重置回 needs_diagnosis，
+ *   确保本地存储校验（快照 templateId 必须与记录一致）与物理复训闭环始终自洽。
+ */
+export function updateCustomWrongQuestion(
+  record: WrongQuestion,
+  input: UpdateCustomWrongQuestionInput,
+  nextQuestion: QuestionTemplate | undefined,
+  now: Date = new Date(),
+): WrongQuestion {
+  if (!record.customQuestion) {
+    throw new Error('仅用户自有错题支持修改原题内容或重新改挂题模型。');
+  }
+  const normalizedNote = input.note !== undefined ? input.note.trim() : record.note;
+  const problems = validateNewWrongQuestion(
+    {
+      templateId: input.templateId,
+      originalWrongOptionId: null,
+      note: normalizedNote,
+      customQuestion: input.customQuestion,
+    },
+    nextQuestion,
+  );
+  if (problems.length > 0) {
+    throw new Error(problems.join('；'));
+  }
+
+  const normalizedCustom = normalizeCustomQuestion(input.customQuestion);
+  const stamp = now.toISOString();
+  const templateChanged = input.templateId !== record.templateId;
+
+  if (!templateChanged) {
+    return {
+      ...record,
+      customQuestion: normalizedCustom,
+      note: normalizedNote,
+      updatedAt: stamp,
+    };
+  }
+
+  return {
+    ...record,
+    templateId: input.templateId,
+    originalWrongOptionId: null,
+    customQuestion: normalizedCustom,
+    selfReportedErrorType: null,
+    note: normalizedNote,
+    status: 'needs_diagnosis',
+    reviewStage: 0,
+    dueAt: null,
+    recurrenceCount: 0,
+    attempts: [],
+    hintProgress: 0,
+    activeVariant: undefined,
+    updatedAt: stamp,
   };
 }
 
