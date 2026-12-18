@@ -145,6 +145,9 @@ export function BackupDialog({ open, onClose, onImported }: BackupDialogProps) {
   }
 
   const isDangerReplace = mode === 'replace' && (records.length > 0 || passedIds.length > 0);
+  const previewImageCount = preview
+    ? preview.wrongQuestions.filter((item) => Boolean(item.customQuestion?.imageId)).length
+    : 0;
 
   return (
     <Modal
@@ -222,6 +225,11 @@ export function BackupDialog({ open, onClose, onImported }: BackupDialogProps) {
               {preview.demoRecordCount > 0 ? (
                 <p className="mt-1.5 text-[12px] text-ink/55">
                   其中包含 {preview.demoRecordCount} 条演示数据记录。
+                </p>
+              ) : null}
+              {previewImageCount > 0 ? (
+                <p className="mt-1.5 text-[12px] leading-5 text-ink/65">
+                  其中包含 {previewImageCount} 条带原图的自有错题：JSON 备份仅保存题干文字与学习进度，原题图片保留在原设备浏览器中，跨设备导入后仍可正常变式复训。
                 </p>
               ) : null}
               {preview.skippedWrongQuestions > 0 || preview.skippedPassedIds > 0 ? (

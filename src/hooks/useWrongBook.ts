@@ -119,9 +119,12 @@ export function useWrongBook() {
 
   function handleExportBackup() {
     const filename = downloadBackupFile(records, passedIds, scoreBand);
+    const imageCount = collectReferencedImageIds(records).size;
     setShowTodayJump(false);
     setAnnouncement(
-      `已导出本地备份文件 ${filename}（含 ${records.length} 条错题记录与 ${passedIds.length} 道初筛已会）。`,
+      `已导出本地备份文件 ${filename}（含 ${records.length} 条错题记录与 ${passedIds.length} 道初筛已会${
+        imageCount > 0 ? `；其中 ${imageCount} 张原题图片保存在当前浏览器，不含在 JSON 内` : ''
+      }）。`,
     );
   }
 
