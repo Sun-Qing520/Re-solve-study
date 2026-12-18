@@ -265,10 +265,10 @@ export function TodayPage() {
           <div className="flex flex-col gap-3 border border-ink/20 bg-mist/40 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
             <div className="min-w-0">
               <p className="text-[15px] font-medium leading-6 text-ink">
-                想先看完整 1·3·7 天回测效果？一键载入 {DEMO_RECORD_COUNT} 条演示记录
+                想先看完整 1·3·7·14·30 天回测效果？一键载入 {DEMO_RECORD_COUNT} 条演示记录
               </p>
               <p className="mt-0.5 text-[13px] leading-5 text-ink/55">
-                包含今日到期、逾期回测、待复训和已掌握示例，随时可在「错题本」一键清空恢复空白。
+                包含今日到期、逾期回测、待复训和阶段掌握示例，随时可在「错题本」一键清空恢复空白。
               </p>
             </div>
             <button
@@ -313,6 +313,14 @@ export function TodayPage() {
                       <span className="font-semibold text-signal">已逾期</span>
                     ) : null}
                     <span className="font-mono text-ink/45">{primaryTask.question.id}</span>
+                    {primaryTask.record.customQuestion ? (
+                      <span className="border border-ink/35 bg-mark/60 px-1.5 py-0.5 text-[11px] font-medium leading-4 text-ink">
+                        自有错题
+                        {primaryTask.record.customQuestion.sourceLabel
+                          ? ` · ${primaryTask.record.customQuestion.sourceLabel}`
+                          : ''}
+                      </span>
+                    ) : null}
                     {isDemoRecord(primaryTask.record) ? (
                       <span className="text-[12px] text-ink/40">演示记录</span>
                     ) : null}
@@ -431,6 +439,14 @@ export function TodayPage() {
                           <span className="font-semibold text-signal">已逾期</span>
                         ) : null}
                         <span className="font-mono text-ink/40">{task.question.id}</span>
+                        {task.record.customQuestion ? (
+                          <span className="border border-ink/35 bg-mark/60 px-1.5 py-0.5 text-[11px] font-medium leading-4 text-ink">
+                            自有错题
+                            {task.record.customQuestion.sourceLabel
+                              ? ` · ${task.record.customQuestion.sourceLabel}`
+                              : ''}
+                          </span>
+                        ) : null}
                         {isDemoRecord(task.record) ? (
                           <span className="text-[12px] text-ink/40">演示记录</span>
                         ) : null}
@@ -480,6 +496,14 @@ export function TodayPage() {
                       <p className="min-w-0 text-[15px] leading-6 text-ink/75">
                         <span className="font-mono text-[13px] text-ink/40">{question.id}</span>{' '}
                         {question.title}
+                        {record.customQuestion ? (
+                          <span className="ml-2 border border-ink/30 bg-mark/50 px-1.5 py-0.5 text-[11px] font-medium text-ink">
+                            自有错题
+                            {record.customQuestion.sourceLabel
+                              ? ` · ${record.customQuestion.sourceLabel}`
+                              : ''}
+                          </span>
+                        ) : null}
                         {isDemoRecord(record) ? (
                           <span className="ml-2 text-[12px] text-ink/35">演示记录</span>
                         ) : null}
@@ -542,7 +566,7 @@ export function TodayPage() {
         <ol className="space-y-2.5 text-[15px] leading-7 text-ink/85">
           <li>1. 每次呈现一道完整单选题，可随时按模块筛选或点「换一题」。</li>
           <li>2. 答对后系统自动记为「已会」并跳过，后续不再重复出现。</li>
-          <li>3. 答错后可一键加入错题本并定位错因，进入 1·3·7 天变式回测。</li>
+          <li>3. 答错后可一键加入错题本并定位错因，进入 1·3·7·14·30 天变式回测。</li>
         </ol>
       </Modal>
     </WorkbenchPage>

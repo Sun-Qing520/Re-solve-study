@@ -91,7 +91,12 @@ export function RecordsPage() {
 
   function handleQuickExport() {
     const filename = downloadBackupFile(records, passedIds, scoreBand);
-    setBackupNotice(`已导出备份文件 ${filename}（含 ${records.length} 条错题与 ${passedIds.length} 道初筛已会）。`);
+    const imageCount = records.filter((item) => Boolean(item.customQuestion?.imageId)).length;
+    setBackupNotice(
+      `已导出备份文件 ${filename}（含 ${records.length} 条错题与 ${passedIds.length} 道初筛已会${
+        imageCount > 0 ? `；其中 ${imageCount} 张原题图片保存在当前浏览器，不含在 JSON 内` : ''
+      }）。`,
+    );
   }
 
   return (
@@ -220,6 +225,14 @@ export function RecordsPage() {
                     <p className="text-[15px] leading-6 text-ink">
                       <span className="mr-2 font-mono text-[13px] text-ink/45">{question.id}</span>
                       <span className="font-medium">{question.title}</span>
+                      {record.customQuestion ? (
+                        <span className="ml-2 border border-ink/35 bg-mark/60 px-1.5 py-0.5 text-[11px] font-medium text-ink">
+                          自有错题
+                          {record.customQuestion.sourceLabel
+                            ? ` · ${record.customQuestion.sourceLabel}`
+                            : ''}
+                        </span>
+                      ) : null}
                       <span className="ml-2 text-[13px] font-semibold text-signal">
                         复发 {record.recurrenceCount} 次
                       </span>
@@ -410,7 +423,7 @@ export function RecordsPage() {
           ))}
         </ul>
         <p className="mt-2 text-[12px] leading-5 text-ink/45">
-          数量与今日页、错题本一致；「已掌握」= 完成 1、3、7 天三次延迟回测且全部答对。
+          数量与今日页、错题本一致；「阶段掌握」= 完成 1、3、7、14、30 天五轮延迟回测且全部答对。
         </p>
       </section>
 
@@ -450,6 +463,14 @@ export function RecordsPage() {
                   <p className="mt-1 text-[15px] leading-6 text-ink">
                     <span className="mr-2 font-mono text-[13px] text-ink/40">{question.id}</span>
                     {question.title}
+                    {record.customQuestion ? (
+                      <span className="ml-2 border border-ink/35 bg-mark/60 px-1.5 py-0.5 text-[11px] font-medium text-ink">
+                        自有错题
+                        {record.customQuestion.sourceLabel
+                          ? ` · ${record.customQuestion.sourceLabel}`
+                          : ''}
+                      </span>
+                    ) : null}
                   </p>
                   <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] leading-6 text-ink/50">
                     <span>选 {attempt.selectedOptionId}</span>

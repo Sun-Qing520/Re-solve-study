@@ -198,6 +198,10 @@ describe('核心闭环：录错题 → 自评 → 复训 → 回测', () => {
     expect(record.customQuestion?.sourceLabel).toBe('海淀一模 T7');
     expect(record.customQuestion?.matchMethod).toBe('keyword_suggested');
     expect(record.status).toBe('waiting_review');
+
+    // 5. 返回今日页：确认未到期列表中明确展示「自有错题 · 海淀一模 T7」来源徽标
+    await user.click(screen.getByRole('link', { name: '← 返回' }));
+    expect(await screen.findByText(/自有错题 · 海淀一模 T7/)).toBeTruthy();
   });
 
   it('自有错题录入回归：改写题干会清空旧自动预选，且保存后同步撤销初筛已会标记', async () => {
