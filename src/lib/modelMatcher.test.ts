@@ -20,6 +20,10 @@ describe('modelMatcher 与 30 题物理特征词库', () => {
     ['带电粒子垂直射入有界匀强磁场，离开磁场时偏转角为 30 度，求轨道半径', 'T27'],
     ['简谐横波 y-x 波形图如图所示，用上下坡法判断质点振动方向', 'T29'],
     ['光电效应实验中 Ek-ν 图像斜率和截距分别代表普朗克常量和逸出功', 'T30'],
+    ['光电效应 Ek-v 图像 斜率 逸出功', 'T30'],
+    ['v-t图 面积 负位移 路程', 'T25'],
+    ['p-V图 等压膨胀 对外做功', 'T28'],
+    ['y-x图 上下坡法 振动方向', 'T29'],
     ['T15', 'T15'],
   ])('输入真实题干「%s」能将 %s 排在推荐首位', (text, expectedId) => {
     const candidates = matchQuestionTemplates({ text }, QUESTION_BANK);
@@ -42,5 +46,17 @@ describe('modelMatcher 与 30 题物理特征词库', () => {
   it('空文本或无关文本安全返回空列表', () => {
     expect(matchQuestionTemplates({ text: '   ' }, QUESTION_BANK)).toEqual([]);
     expect(matchQuestionTemplates({ text: '语文古诗词默写' }, QUESTION_BANK)).toEqual([]);
+  });
+
+  it('扩展题号包含正则元字符时仍安全匹配不抛错', () => {
+    const customBank = [
+      {
+        ...QUESTION_BANK[0],
+        id: 'E01+1',
+      },
+    ];
+    const matched = matchQuestionTemplates({ text: 'E01+1' }, customBank);
+    expect(matched).toHaveLength(1);
+    expect(matched[0].template.id).toBe('E01+1');
   });
 });

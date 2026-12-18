@@ -31,9 +31,14 @@ export interface ModelMatchCandidate {
 function normalizeForMatch(raw: string): string {
   return raw
     .toLowerCase()
+    .replace(/ν/g, 'v')
     .replace(/[－—–]/g, '-')
     .replace(/[，。；：！？、（）()[\]【】《》“”‘’'"\s]+/g, ' ')
     .trim();
+}
+
+function escapeRegex(raw: string): string {
+  return raw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 function splitSegments(raw: string): string[] {
@@ -112,9 +117,10 @@ export function matchQuestionTemplates(
       matchedTerms.push(term);
     };
 
-    // 1. 直接输入题号（如 T07 / t07）
+    // 1. 直接输入题号（如 T07 / t07），对编号做正则转义兼容后续扩展编号
     const idLower = template.id.toLowerCase();
-    if (new RegExp(`(^|\\s)${idLower}($|\\s)`).test(normalized) || compact === idLower) {
+    const idPattern = new RegExp(`(^|\\s)${escapeRegex(idLower)}($|\\s)`);
+    if (idPattern.test(normalized) || compact === idLower) {
       addMatch(template.id, 100);
     }
 

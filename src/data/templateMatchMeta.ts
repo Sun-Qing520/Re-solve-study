@@ -47,7 +47,7 @@ export const TEMPLATE_MATCH_META: Readonly<Record<string, TemplateMatchMeta>> = 
   },
   T10: {
     featureSummary: '闭合电路外电阻变化时，总电流与路端电压变化方向相反',
-    coreKeywords: ['闭合电路', '路端电压', '电源内阻', '外电阻', '总电流', '电动势', '内电压'],
+    coreKeywords: ['闭合电路', '路端电压', '电源内阻', '外电阻', '总电流', '电动势', '内电压', 'U=E-Ir'],
   },
   T11: {
     featureSummary: '导体棒切割磁感线，算感应电流并由楞次定律判安培力方向',
@@ -107,7 +107,7 @@ export const TEMPLATE_MATCH_META: Readonly<Record<string, TemplateMatchMeta>> = 
   },
   T25: {
     featureSummary: 'v-t 图像折线面积求位移与路程，t 轴下方面积为负位移',
-    coreKeywords: ['v-t', '速度时间图像', '面积', '负位移', '路程', '折线', '反向'],
+    coreKeywords: ['v-t', 'v-t图', '速度时间图像', '速度-时间', '面积', '负位移', '路程', '折线', '反向'],
     diagramCues: ['v-t', '图像', '图线', '坐标系'],
   },
   T26: {
@@ -122,17 +122,17 @@ export const TEMPLATE_MATCH_META: Readonly<Record<string, TemplateMatchMeta>> = 
   },
   T28: {
     featureSummary: '理想气体 p-V 图像中，等压膨胀面积算对外做功并结合热一判断吸放热',
-    coreKeywords: ['p-V', '等压膨胀', '等容降压', '对外做功', '热力学第一定律', '面积', '理想气体'],
+    coreKeywords: ['p-V', 'p-V图', '压强体积图像', '等压膨胀', '等容降压', '对外做功', '热力学第一定律', '面积', '理想气体'],
     diagramCues: ['p-V', '图像', '图线', '如图所示'],
   },
   T29: {
     featureSummary: '简谐横波 y-x 波形图，用上下坡法判断质点振动方向与路程',
-    coreKeywords: ['波形图', 'y-x', '上下坡法', '振动方向', '传播方向', '简谐横波', '质点'],
+    coreKeywords: ['波形图', 'y-x', 'y-x图', '波动图像', '上下坡法', '振动方向', '传播方向', '简谐横波', '质点'],
     diagramCues: ['波形图', 'y-x', '图像', '如图所示'],
   },
   T30: {
     featureSummary: '光电效应 Ek-ν 图像，斜率为普朗克常量 h，纵截距绝对值为逸出功',
-    coreKeywords: ['Ek-ν', '光电效应', '斜率', '截距', '截止频率', '逸出功', '普朗克常量'],
+    coreKeywords: ['Ek-ν', 'Ek-v', 'Ek-f', '光电效应', '斜率', '截距', '截止频率', '逸出功', '普朗克常量'],
     diagramCues: ['Ek', '图像', '图线', '斜率', '截距'],
   },
 };
