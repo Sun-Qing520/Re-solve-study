@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '../components/Button';
+import { CustomWrongDialog } from '../components/CustomWrongDialog';
 import { DemoBadge } from '../components/DemoBadge';
 import { Modal } from '../components/Modal';
 import { WorkflowRibbon } from '../components/WorkflowRibbon';
@@ -14,6 +15,7 @@ import { useScoreProfile } from '../hooks/useScoreProfile';
 import { useScreening } from '../hooks/useScreening';
 import { DIFFICULTY_LABELS } from '../types/difficulty';
 import { useWrongQuestions } from '../hooks/useWrongQuestions';
+import { collectReferencedImageIds, pruneUnusedCustomImages } from '../lib/imageStore';
 import { listActionableTasks, workflowStages } from '../lib/onboarding';
 import { reviewStageLabel } from '../lib/reviewSchedule';
 import { snapshotRecords } from '../lib/reviewStats';
@@ -40,6 +42,7 @@ export function TodayPage() {
   const now = useNow();
   const [announcement, setAnnouncement] = useState<string | null>(null);
   const [introOpen, setIntroOpen] = useState(false);
+  const [customEntryOpen, setCustomEntryOpen] = useState(false);
 
   const snapshot = snapshotRecords(records, now);
   const { due, counts } = snapshot;
@@ -88,6 +91,7 @@ export function TodayPage() {
 
   function loadDemoDirectly() {
     const result = store.loadDemoRecords();
+    void pruneUnusedCustomImages(collectReferencedImageIds(store.getSnapshot().records));
     if (result.ok) {
       setAnnouncement(
         `已载入 ${DEMO_RECORD_COUNT} 条演示记录，现在可以直接点下方「现在先做这一题」体验回测；熟悉后随时可在错题本一键清空。`,
@@ -240,6 +244,13 @@ export function TodayPage() {
                 >
                   先浏览全部 {total} 题
                 </Link>
+                <button
+                  type="button"
+                  onClick={() => setCustomEntryOpen(true)}
+                  className="inline-flex min-h-[48px] items-center justify-center border border-ink/50 bg-paper px-4 text-[15px] font-medium text-ink hover:border-ink hover:bg-mark/50"
+                >
+                  录入我的错题
+                </button>
                 <button
                   type="button"
                   onClick={() => setIntroOpen(true)}
@@ -487,7 +498,7 @@ export function TodayPage() {
           ) : null}
 
           {primaryTask ? (
-            <div className="mt-8 border-t border-ink/15 pt-4">
+            <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-ink/15 pt-4">
               <button
                 type="button"
                 onClick={() => setIntroOpen(true)}
@@ -495,10 +506,22 @@ export function TodayPage() {
               >
                 <span className="note-underline">想继续排查新题？开始做题 →</span>
               </button>
+              <button
+                type="button"
+                onClick={() => setCustomEntryOpen(true)}
+                className="inline-flex min-h-[44px] items-center justify-center border border-ink/35 bg-paper px-4 text-[14px] font-medium text-ink hover:border-ink hover:bg-mark/50"
+              >
+                + 录入我的试卷错题
+              </button>
             </div>
           ) : null}
         </>
       )}
+
+      <CustomWrongDialog
+        open={customEntryOpen}
+        onClose={() => setCustomEntryOpen(false)}
+      />
 
       <Modal
         open={introOpen}

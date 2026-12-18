@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BackupDialog } from '../components/BackupDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { CustomWrongDialog } from '../components/CustomWrongDialog';
 import { DemoBadge } from '../components/DemoBadge';
 import { DiagnosisDialog } from '../components/DiagnosisDialog';
 import { AsideBlock, PageHeading, WorkbenchPage } from '../components/Workbench';
@@ -32,6 +34,7 @@ const STATUS_ORDER: readonly WrongQuestionStatus[] = [
 ];
 
 export function WrongBookPage() {
+  const [customEntryOpen, setCustomEntryOpen] = useState(false);
   const {
     total,
     records,
@@ -212,14 +215,23 @@ export function WrongBookPage() {
               );
             })}
           </div>
-          {visible.length > 0 ? (
-            <Link
-              to={printPath}
-              className="inline-flex min-h-[40px] items-center border border-ink/30 px-3 text-[13px] font-medium text-ink hover:border-ink hover:bg-mist"
+          <div className="flex flex-wrap items-center gap-2">
+            {visible.length > 0 ? (
+              <Link
+                to={printPath}
+                className="inline-flex min-h-[40px] items-center border border-ink/30 px-3 text-[13px] font-medium text-ink hover:border-ink hover:bg-mist"
+              >
+                打印 A4 错题讲义（{visible.length} 题）
+              </Link>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => setCustomEntryOpen(true)}
+              className="inline-flex min-h-[40px] items-center justify-center border border-ink bg-ink px-3.5 text-[13px] font-medium text-paper hover:bg-ink/80"
             >
-              打印 A4 错题讲义（{visible.length} 题）
-            </Link>
-          ) : null}
+              + 录入我的错题
+            </button>
+          </div>
         </div>
 
         {records.length > 0 ? (
@@ -261,7 +273,7 @@ export function WrongBookPage() {
           <div className="px-4 py-4">
             <p className="text-[15px] leading-7 text-ink/70">
               {records.length === 0
-                ? '打开题模型库，展开题目后点「我曾做错这道题」，录入一条真实错题。'
+                ? '你可以直接录入自己试卷或练习册上的真实错题并挂靠同型题模型，也可以去题模型库展开题目记录错题。'
                 : '可以先查看全部记录，或换一个状态筛选。'}
             </p>
             <div className="mt-3 flex flex-wrap justify-end gap-2">
@@ -273,12 +285,21 @@ export function WrongBookPage() {
                 载入演示数据
               </button>
               {records.length === 0 ? (
-                <Link
-                  to="/bank"
-                  className="inline-flex min-h-[44px] items-center justify-center border border-ink bg-ink px-4 text-[15px] font-medium text-paper hover:bg-ink/80"
-                >
-                  去题模型库
-                </Link>
+                <>
+                  <Link
+                    to="/bank"
+                    className="inline-flex min-h-[44px] items-center justify-center border border-ink/30 px-4 text-[15px] font-medium text-ink hover:border-ink hover:bg-mist"
+                  >
+                    去题模型库
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => setCustomEntryOpen(true)}
+                    className="inline-flex min-h-[44px] items-center justify-center border border-ink bg-ink px-4 text-[15px] font-medium text-paper hover:bg-ink/80"
+                  >
+                    + 录入我的错题
+                  </button>
+                </>
               ) : (
                 <button
                   type="button"
@@ -322,6 +343,11 @@ export function WrongBookPage() {
           onConfirmed={handleDiagnosisConfirmed}
         />
       ) : null}
+
+      <CustomWrongDialog
+        open={customEntryOpen}
+        onClose={() => setCustomEntryOpen(false)}
+      />
 
       <BackupDialog
         open={backupOpen}

@@ -156,4 +156,116 @@ describe('核心闭环：录错题 → 自评 → 复训 → 回测', () => {
     // 退回后页面重新出现复训提交入口
     expect(await screen.findByRole('button', { name: '提交答案' })).toBeTruthy();
   });
+
+  it('录入自有试卷错题 → 自动推荐匹配题型 → 错因自评 → 变式复训全闭环', async () => {
+    const user = userEvent.setup();
+    const { onlyRecord, currentOptions } = await bootApp('/wrong');
+
+    // 1. 打开「录入我的错题」弹窗
+    await user.click(screen.getAllByRole('button', { name: '+ 录入我的错题' })[0]);
+    const dialog = screen.getByRole('dialog', { name: '录入我的错题' });
+
+    await user.type(within(dialog).getByLabelText('题目来源（可选）'), '海淀一模 T7');
+    await user.type(
+      within(dialog).getByLabelText('原题题干或物理关键词'),
+      '两滑块在光滑水平面发生完全非弹性碰撞并粘在一起共速，求系统动能损失',
+    );
+
+    // 2. 等待自动推荐 T07 并验证命中特征词可见
+    expect(await within(dialog).findByText(/已选：T07/)).toBeTruthy();
+    expect(within(dialog).getAllByText(/命中特征/).length).toBeGreaterThan(0);
+
+    await user.click(within(dialog).getByRole('button', { name: '存入错题本' }));
+
+    // 3. 进入错因自评：确认展示自有错题原题信息而非内置选项
+    const saved = await screen.findByRole('dialog', { name: '自有错题已加入错题本' });
+    await user.click(within(saved).getByRole('button', { name: '开始错因自评' }));
+
+    const diagnosis = await screen.findByRole('dialog', { name: '错因自评' });
+    expect(within(diagnosis).getByText(/自有错题 · 海淀一模 T7/)).toBeTruthy();
+    await user.click(within(diagnosis).getByRole('button', { name: '确认并立即复训 →' }));
+
+    // 4. 进入变式复训页：支持对照我录入的原题，并可正常提交答对进入待回测
+    await screen.findByRole('button', { name: '提交答案' });
+    expect(screen.getByText(/对照我录入的原题（海淀一模 T7）/)).toBeTruthy();
+
+    await user.click(radioByValue(currentOptions().correct));
+    await user.click(screen.getByRole('button', { name: '提交答案' }));
+
+    const record = onlyRecord();
+    expect(record.templateId).toBe('T07');
+    expect(record.originalWrongOptionId).toBeNull();
+    expect(record.customQuestion?.sourceLabel).toBe('海淀一模 T7');
+    expect(record.customQuestion?.matchMethod).toBe('keyword_suggested');
+    expect(record.status).toBe('waiting_review');
+  });
+
+  it('自有错题录入回归：改写题干会清空旧自动预选，且保存后同步撤销初筛已会标记', async () => {
+    const user = userEvent.setup();
+    await bootApp('/wrong');
+    const { screeningStore } = await import('../lib/screeningStore');
+    screeningStore.markPassed('T07');
+    expect(screeningStore.getSnapshot().passedIds).toContain('T07');
+
+    await user.click(screen.getAllByRole('button', { name: '+ 录入我的错题' })[0]);
+    const dialog = screen.getByRole('dialog', { name: '录入我的错题' });
+    const stemInput = within(dialog).getByLabelText('原题题干或物理关键词');
+
+    // 先输入高匹配刹车题，触发自动预选 T02
+    await user.type(stemInput, '汽车刹车 匀减速 停止');
+    expect(await within(dialog).findByText(/已选：T02/)).toBeTruthy();
+
+    // 改写为无关文本后，旧的 T02 自动预选必须清空，防止误归类
+    await user.clear(stemInput);
+    await user.type(stemInput, '随手记录一道待归类题');
+    expect(await within(dialog).findByText('尚未选择')).toBeTruthy();
+
+    // 改写为 T07 并保存后，应自动清除 T07 的「初筛已会」标记
+    await user.clear(stemInput);
+    await user.type(stemInput, '两物体发生完全非弹性碰撞粘在一起共速求动能损失');
+    expect(await within(dialog).findByText(/已选：T07/)).toBeTruthy();
+    await user.click(within(dialog).getByRole('button', { name: '存入错题本' }));
+    await screen.findByRole('dialog', { name: '自有错题已加入错题本' });
+
+    expect(screeningStore.getSnapshot().passedIds).not.toContain('T07');
+  });
+
+  it('自有错题图片识别仅在上传图片时调用一次，后续打字不重复触发图片 OCR', async () => {
+    const user = userEvent.setup();
+    await bootApp('/wrong');
+    const { registerQuestionRecognizer, resetQuestionRecognizer } = await import(
+      '../lib/questionRecognizer'
+    );
+    const recognizeSpy = vi.fn(async () => ({
+      extractedText: '带电粒子垂直射入有界匀强磁场，偏转角为 30 度，求轨道半径',
+      extractedKeywords: ['有界磁场', '偏转角'] as const,
+      providerId: 'mock-ocr',
+      status: 'ready' as const,
+    }));
+    registerQuestionRecognizer({
+      id: 'mock-ocr',
+      label: '测试 OCR',
+      supportsImageOcr: true,
+      recognize: recognizeSpy,
+    });
+
+    try {
+      await user.click(screen.getAllByRole('button', { name: '+ 录入我的错题' })[0]);
+      const dialog = screen.getByRole('dialog', { name: '录入我的错题' });
+      const fileInput = within(dialog).getByLabelText('上传原题图片');
+      const pngFile = new File([new Uint8Array([137, 80, 78, 71])], 'exam.png', {
+        type: 'image/png',
+      });
+      await user.upload(fileInput, pngFile);
+
+      expect(await within(dialog).findByText(/已选：T27/)).toBeTruthy();
+      expect(recognizeSpy).toHaveBeenCalledTimes(1);
+
+      // 继续在题干框输入文字不应再次触发图片识别
+      await user.type(within(dialog).getByLabelText('原题题干或物理关键词'), ' 补充备注');
+      expect(recognizeSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      resetQuestionRecognizer();
+    }
+  });
 });
