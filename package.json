@@ -1,7 +1,7 @@
 {
   "name": "re-solve-study",
   "private": true,
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "再解 Re-solve：面向高考备考生的错题复训闭环 Web 应用",
   "license": "MIT",
   "homepage": "https://sun-qing520.github.io/Re-solve-study/",
