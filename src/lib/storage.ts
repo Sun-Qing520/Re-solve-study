@@ -14,9 +14,24 @@ import {
   ATTEMPT_KINDS,
   LEGACY_ATTEMPT_KIND,
   MAX_HINT_LEVEL,
+  MODEL_MATCH_METHODS,
   WRONG_QUESTION_STATUSES,
 } from '../types/wrongQuestion';
-import type { AttemptKind, HintProgress, PracticeAttempt, WrongQuestion, WrongQuestionStatus } from '../types/wrongQuestion';
+import type {
+  AttemptKind,
+  CustomQuestionMeta,
+  HintProgress,
+  ModelMatchMethod,
+  PracticeAttempt,
+  WrongQuestion,
+  WrongQuestionStatus,
+} from '../types/wrongQuestion';
+import {
+  MAX_CUSTOM_MATCHED_TERMS,
+  MAX_CUSTOM_SOURCE_LENGTH,
+  MAX_CUSTOM_STEM_LENGTH,
+  MAX_CUSTOM_WRONG_ANSWER_LENGTH,
+} from './reviewFlow';
 import { addDays } from './reviewSchedule';
 
 /** 带版本号的存储键：第 2 版新增尝试类型与回测时间，第 1 版键只用于迁移读取。 */
@@ -257,6 +272,74 @@ function parseAttempt(value: unknown, templateId: string): PracticeAttempt | nul
   };
 }
 
+function parseCustomQuestionMeta(value: unknown): CustomQuestionMeta | null {
+  if (!isPlainObject(value)) {
+    return null;
+  }
+  const {
+    sourceLabel,
+    stemText,
+    imageId,
+    myWrongAnswer,
+    matchMethod,
+    matchConfidence,
+    matchedTerms,
+  } = value;
+  if (typeof sourceLabel !== 'string' || sourceLabel.length > MAX_CUSTOM_SOURCE_LENGTH) {
+    return null;
+  }
+  if (typeof stemText !== 'string' || stemText.length > MAX_CUSTOM_STEM_LENGTH) {
+    return null;
+  }
+  if (imageId !== undefined && (!isNonEmptyString(imageId) || imageId.length > 120)) {
+    return null;
+  }
+  if (stemText.trim().length === 0 && imageId === undefined) {
+    return null;
+  }
+  if (
+    myWrongAnswer !== undefined &&
+    (typeof myWrongAnswer !== 'string' || myWrongAnswer.length > MAX_CUSTOM_WRONG_ANSWER_LENGTH)
+  ) {
+    return null;
+  }
+  if (
+    typeof matchMethod !== 'string' ||
+    !(MODEL_MATCH_METHODS as readonly string[]).includes(matchMethod)
+  ) {
+    return null;
+  }
+  if (
+    matchConfidence !== undefined &&
+    (typeof matchConfidence !== 'number' ||
+      !Number.isFinite(matchConfidence) ||
+      matchConfidence < 0 ||
+      matchConfidence > 1)
+  ) {
+    return null;
+  }
+  let parsedTerms: string[] | undefined;
+  if (matchedTerms !== undefined) {
+    if (
+      !Array.isArray(matchedTerms) ||
+      matchedTerms.length > MAX_CUSTOM_MATCHED_TERMS ||
+      !matchedTerms.every((term) => isNonEmptyString(term) && term.length <= 40)
+    ) {
+      return null;
+    }
+    parsedTerms = matchedTerms as string[];
+  }
+  return {
+    sourceLabel,
+    stemText,
+    ...(imageId !== undefined ? { imageId } : {}),
+    ...(myWrongAnswer !== undefined && myWrongAnswer.length > 0 ? { myWrongAnswer } : {}),
+    matchMethod: matchMethod as ModelMatchMethod,
+    ...(matchConfidence !== undefined ? { matchConfidence } : {}),
+    ...(parsedTerms && parsedTerms.length > 0 ? { matchedTerms: parsedTerms } : {}),
+  };
+}
+
 /** 单条记录的合法性判定；不合法返回 null，由调用方统计并跳过。 */
 export function parseWrongQuestion(value: unknown): WrongQuestion | null {
   if (!isPlainObject(value)) {
@@ -266,6 +349,7 @@ export function parseWrongQuestion(value: unknown): WrongQuestion | null {
     id,
     templateId,
     originalWrongOptionId,
+    customQuestion,
     selfReportedErrorType,
     note,
     status,
@@ -286,7 +370,16 @@ export function parseWrongQuestion(value: unknown): WrongQuestion | null {
   if (!template) {
     return null;
   }
-  if (!isOptionId(originalWrongOptionId) || originalWrongOptionId === template.correctOptionId) {
+  let parsedCustom: CustomQuestionMeta | undefined;
+  if (customQuestion !== undefined) {
+    parsedCustom = parseCustomQuestionMeta(customQuestion) ?? undefined;
+    if (!parsedCustom) {
+      return null;
+    }
+    if (originalWrongOptionId !== null) {
+      return null;
+    }
+  } else if (!isOptionId(originalWrongOptionId) || originalWrongOptionId === template.correctOptionId) {
     return null;
   }
   if (selfReportedErrorType !== null && !(isNonEmptyString(selfReportedErrorType) && (ERROR_TYPES as readonly string[]).includes(selfReportedErrorType))) {
@@ -324,7 +417,8 @@ export function parseWrongQuestion(value: unknown): WrongQuestion | null {
   return {
     id,
     templateId,
-    originalWrongOptionId,
+    originalWrongOptionId: parsedCustom ? null : (originalWrongOptionId as OptionId),
+    ...(parsedCustom ? { customQuestion: parsedCustom } : {}),
     selfReportedErrorType: (selfReportedErrorType as ErrorType | null) ?? null,
     note,
     status,

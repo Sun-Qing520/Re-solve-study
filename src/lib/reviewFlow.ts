@@ -1,9 +1,10 @@
 import { findQuestionById } from '../data/questions';
 import { ERROR_TYPES, OPTION_IDS } from '../types/question';
 import type { ErrorType, OptionId, QuestionTemplate } from '../types/question';
-import { MAX_HINT_LEVEL } from '../types/wrongQuestion';
+import { MAX_HINT_LEVEL, MODEL_MATCH_METHODS } from '../types/wrongQuestion';
 import type {
   AttemptKind,
+  CustomQuestionMeta,
   HintProgress,
   NewWrongQuestionInput,
   PracticeAttempt,
@@ -29,17 +30,45 @@ function defaultIdFactory(): string {
   return `wq-${Date.now().toString(36)}-${idCounter.toString(36)}`;
 }
 
-function isOptionId(value: OptionId): boolean {
-  return (OPTION_IDS as readonly string[]).includes(value);
+export const MAX_CUSTOM_SOURCE_LENGTH = 80;
+export const MAX_CUSTOM_STEM_LENGTH = 2000;
+export const MAX_CUSTOM_WRONG_ANSWER_LENGTH = 200;
+export const MAX_CUSTOM_MATCHED_TERMS = 12;
+
+function isOptionId(value: OptionId | null): value is OptionId {
+  return value !== null && (OPTION_IDS as readonly string[]).includes(value);
 }
 
 function isErrorType(value: ErrorType): boolean {
   return (ERROR_TYPES as readonly string[]).includes(value);
 }
 
+function normalizeCustomQuestion(custom: CustomQuestionMeta): CustomQuestionMeta {
+  const sourceLabel = custom.sourceLabel.trim();
+  const stemText = custom.stemText.trim();
+  const imageId = custom.imageId?.trim() || undefined;
+  const myWrongAnswer = custom.myWrongAnswer?.trim() || undefined;
+  const matchedTerms = custom.matchedTerms
+    ?.map((term) => term.trim())
+    .filter((term) => term.length > 0)
+    .slice(0, MAX_CUSTOM_MATCHED_TERMS);
+  return {
+    sourceLabel,
+    stemText,
+    ...(imageId ? { imageId } : {}),
+    ...(myWrongAnswer ? { myWrongAnswer } : {}),
+    matchMethod: custom.matchMethod,
+    ...(custom.matchConfidence !== undefined
+      ? { matchConfidence: Math.round(custom.matchConfidence * 1000) / 1000 }
+      : {}),
+    ...(matchedTerms && matchedTerms.length > 0 ? { matchedTerms } : {}),
+  };
+}
+
 /**
  * 录入校验：返回可直接展示给用户的中文反馈，空数组表示通过。
- * 核心规则是不允许把正确选项当成当时的错误选项。
+ * - 内置题库录入：不允许把正确选项当成当时的错误选项；
+ * - 用户自有错题录入：至少填写题干/关键词或上传一张原图，且 originalWrongOptionId 置为 null。
  */
 export function validateNewWrongQuestion(
   input: NewWrongQuestionInput,
@@ -50,6 +79,41 @@ export function validateNewWrongQuestion(
   }
   if (question.id !== input.templateId) {
     return ['题目信息已失效，请重新选择题型。'];
+  }
+  if (input.customQuestion) {
+    const custom = input.customQuestion;
+    const problems: string[] = [];
+    if (input.originalWrongOptionId !== null) {
+      problems.push('自有错题不需要绑定内置题目的错误选项。');
+    }
+    const source = custom.sourceLabel.trim();
+    const stem = custom.stemText.trim();
+    const imageId = custom.imageId?.trim() ?? '';
+    const wrongAns = custom.myWrongAnswer?.trim() ?? '';
+    if (!stem && !imageId) {
+      problems.push('请至少填写原题题干/关键词，或上传一张错题图片。');
+    }
+    if (source.length > MAX_CUSTOM_SOURCE_LENGTH) {
+      problems.push(`题目来源不能超过 ${MAX_CUSTOM_SOURCE_LENGTH} 字。`);
+    }
+    if (stem.length > MAX_CUSTOM_STEM_LENGTH) {
+      problems.push(`原题内容不能超过 ${MAX_CUSTOM_STEM_LENGTH} 字。`);
+    }
+    if (wrongAns.length > MAX_CUSTOM_WRONG_ANSWER_LENGTH) {
+      problems.push(`当时错解记录不能超过 ${MAX_CUSTOM_WRONG_ANSWER_LENGTH} 字。`);
+    }
+    if (!(MODEL_MATCH_METHODS as readonly string[]).includes(custom.matchMethod)) {
+      problems.push('题型匹配方式无效，请重新选择归类模型。');
+    }
+    if (
+      custom.matchConfidence !== undefined &&
+      (!Number.isFinite(custom.matchConfidence) ||
+        custom.matchConfidence < 0 ||
+        custom.matchConfidence > 1)
+    ) {
+      problems.push('题型匹配置信度超出有效范围。');
+    }
+    return problems;
   }
   if (!isOptionId(input.originalWrongOptionId)) {
     return ['请选择一个选项。'];
@@ -73,10 +137,14 @@ export function createWrongQuestion(
     throw new Error(problems.join('；'));
   }
   const stamp = now.toISOString();
+  const normalizedCustom = input.customQuestion
+    ? normalizeCustomQuestion(input.customQuestion)
+    : undefined;
   return {
     id: idFactory(),
     templateId: input.templateId,
-    originalWrongOptionId: input.originalWrongOptionId,
+    originalWrongOptionId: normalizedCustom ? null : input.originalWrongOptionId,
+    ...(normalizedCustom ? { customQuestion: normalizedCustom } : {}),
     selfReportedErrorType: null,
     note: input.note?.trim() ?? '',
     status: 'needs_diagnosis',

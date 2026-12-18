@@ -446,7 +446,7 @@ describe('历史变式去重与答错换新变式', () => {
     expect(canStartNextVariant(withoutActive)).toBe(false);
 
     const plain = waitingRecord('T09');
-    const plainWrong = recordAttempt(plain, plain.originalWrongOptionId, NOW);
+    const plainWrong = recordAttempt(plain, plain.originalWrongOptionId!, NOW);
     expect(canStartNextVariant(plainWrong)).toBe(false);
   });
 

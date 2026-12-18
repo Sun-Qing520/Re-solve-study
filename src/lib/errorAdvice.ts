@@ -320,8 +320,17 @@ export interface DiagnosisAdvice {
 
 export function suggestDiagnosis(
   question: QuestionTemplate,
-  wrongOptionId: OptionId,
+  wrongOptionId: OptionId | null,
 ): DiagnosisAdvice {
+  if (wrongOptionId === null) {
+    return {
+      errorType: question.errorTypes[0],
+      suggestion: question.typicalErrorNote,
+      basis: `题模型参考：来自「${question.id} ${question.title}」的常见易错机制，请结合你录入的试卷原题确认错因。`,
+      isFromRule: false,
+      isTypicalWrongOption: false,
+    };
+  }
   const rule = DIAGNOSIS_RULES.find(
     (item) => item.questionId === question.id && item.wrongOptionId === wrongOptionId,
   );
