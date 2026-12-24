@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 /**
  * CustomWrongDialog 组件级行为锁死测试：
  * 覆盖表单打开/关闭重开清空、新建与编辑模式切换无残留、自动推荐与手动锁定、
@@ -13,7 +12,6 @@ import { findQuestionById } from '../data/questions';
 import { clearAllCustomImages, saveCustomImage } from '../lib/imageStore';
 import { createWrongQuestion, updateDiagnosis } from '../lib/reviewFlow';
 import type { WrongQuestion } from '../types/wrongQuestion';
-import '../test/setupDom';
 
 const NOW = new Date('2026-12-24T10:00:00+08:00');
 
