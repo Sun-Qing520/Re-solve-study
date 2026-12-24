@@ -3,7 +3,7 @@ import {
   WRONG_QUESTION_STATUS_DESCRIPTIONS,
   WRONG_QUESTION_STATUS_LABELS,
 } from '../../data/labels';
-import { STATUS_ORDER } from './filters';
+import { WRONG_QUESTION_STATUSES } from '../../types/wrongQuestion';
 
 interface WrongBookAsideProps {
   readonly recordCount: number;
@@ -27,7 +27,7 @@ export function WrongBookAside({
     <>
       <AsideBlock title="状态说明">
         <ul className="space-y-1.5">
-          {STATUS_ORDER.map((status) => (
+          {WRONG_QUESTION_STATUSES.map((status) => (
             <li key={status}>
               <span className="font-medium text-ink/75">
                 {WRONG_QUESTION_STATUS_LABELS[status]}

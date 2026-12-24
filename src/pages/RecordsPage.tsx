@@ -22,14 +22,7 @@ import {
   summarizeModuleMastery,
   topRecurrentRecords,
 } from '../lib/reviewStats';
-import type { WrongQuestionStatus } from '../types/wrongQuestion';
-
-const STATUS_ORDER: readonly WrongQuestionStatus[] = [
-  'needs_diagnosis',
-  'needs_practice',
-  'waiting_review',
-  'mastered',
-];
+import { WRONG_QUESTION_STATUSES } from '../types/wrongQuestion';
 
 export function RecordsPage() {
   const { bank, total, moduleCounts } = useQuestionBank();
@@ -203,7 +196,7 @@ export function RecordsPage() {
           <p className="text-[13px] text-ink/45">共 {records.length} 条</p>
         </div>
         <ul>
-          {STATUS_ORDER.map((status) => (
+          {WRONG_QUESTION_STATUSES.map((status) => (
             <li
               key={status}
               className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-b border-ink/10 py-3"
