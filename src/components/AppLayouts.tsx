@@ -1,0 +1,127 @@
+import { Suspense, useState } from 'react';
+import type { ReactNode } from 'react';
+import { Outlet } from 'react-router-dom';
+import { useScoreProfile } from '../hooks/useScoreProfile';
+import { DIFFICULTY_LABELS } from '../types/difficulty';
+import { AppNav } from './AppNav';
+import { PwaControls } from './PwaControls';
+import { QuickGuideDialog } from './QuickGuideDialog';
+import { ScoreBandDialog } from './ScoreBandDialog';
+
+const LOCAL_STORAGE_DISCLAIMER =
+  '数据只保存在当前浏览器，清理浏览器数据会丢失记录，也不会跨设备同步。';
+
+const pageFallback = <p className="py-10 text-[13px] text-ink/45">加载中…</p>;
+
+function PageShell({ children }: { readonly children: ReactNode }) {
+  return (
+    <div className="min-h-screen bg-paper text-ink">
+      <a href="#main-content" className="skip-link">
+        跳到主要内容
+      </a>
+      {children}
+    </div>
+  );
+}
+
+/** 专注布局：用于摸底、练习/回测与 A4 打印页，隐藏侧边导航与页脚避免干扰。 */
+export function FocusLayout() {
+  return (
+    <PageShell>
+      <main
+        id="main-content"
+        className="mx-auto min-h-screen w-full max-w-[46rem] px-4 py-6 sm:px-6 lg:py-10"
+      >
+        <Suspense fallback={pageFallback}>
+          <Outlet />
+        </Suspense>
+      </main>
+    </PageShell>
+  );
+}
+
+/** 主工作台布局：左侧品牌与主导航 + 右侧主内容区 + 移动端底部说明。 */
+export function MainLayout() {
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [scoreDialogOpen, setScoreDialogOpen] = useState(false);
+  const { band, bandConfig, store: scoreStore } = useScoreProfile();
+
+  return (
+    <PageShell>
+      <div className="mx-auto flex min-h-screen w-full max-w-[1380px] flex-col">
+        <div className="flex flex-1 flex-col lg:flex-row">
+          <aside className="border-b border-ink/15 lg:w-[15rem] lg:shrink-0 lg:border-b-0 lg:border-r">
+            <div className="lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col">
+              <div className="flex items-start justify-between gap-3 px-4 pb-4 pt-5 sm:px-6 lg:block lg:px-6 lg:pb-6 lg:pt-8">
+                <div>
+                  <p className="flex items-baseline gap-2">
+                    <span className="font-kai text-[26px] leading-none tracking-[0.1em]">再解</span>
+                    <span className="font-mono text-[12px] tracking-wide text-ink/45">
+                      Re-solve
+                    </span>
+                  </p>
+                  <p className="mt-2 text-[13px] leading-5 text-ink/55">
+                    高考错题复训工作台 · 物理
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setGuideOpen(true)}
+                  className="inline-flex min-h-[44px] shrink-0 items-center text-[13px] text-ink/65 hover:text-ink lg:mt-3 lg:min-h-0 lg:border-t lg:border-ink/10 lg:pt-3"
+                >
+                  <span className="note-underline">15 秒看懂怎么用</span>
+                </button>
+              </div>
+              <AppNav />
+              <div className="border-t border-ink/10 px-4 py-3 sm:px-6 lg:px-6 lg:py-4">
+                <div className="flex items-center justify-between gap-2 text-[12px] leading-5">
+                  <span className="font-kai text-ink/50">当前分数段</span>
+                  <button
+                    type="button"
+                    onClick={() => setScoreDialogOpen(true)}
+                    className="text-ink/70 hover:text-ink"
+                  >
+                    <span className="note-underline">切换</span>
+                  </button>
+                </div>
+                <p className="mt-1 text-[13px] font-medium leading-5 text-ink">
+                  {bandConfig
+                    ? `${bandConfig.rangeLabel} · ${DIFFICULTY_LABELS[bandConfig.targetDifficulty]}题`
+                    : '全部难度（未限定）'}
+                </p>
+              </div>
+              <div className="lg:mt-auto">
+                <PwaControls />
+                <div className="hidden border-t border-ink/10 px-6 py-5 text-[12px] leading-5 text-ink/40 lg:block">
+                  {LOCAL_STORAGE_DISCLAIMER}
+                </div>
+              </div>
+            </div>
+          </aside>
+
+          <main
+            id="main-content"
+            className="min-w-0 flex-1 px-4 py-7 sm:px-6 lg:px-10 lg:py-10 xl:px-12"
+          >
+            <Suspense fallback={pageFallback}>
+              <Outlet />
+            </Suspense>
+          </main>
+        </div>
+
+        <footer className="border-t border-ink/10 px-4 py-5 text-[12px] leading-5 text-ink/45 sm:px-6 lg:hidden">
+          {LOCAL_STORAGE_DISCLAIMER}
+        </footer>
+      </div>
+
+      <QuickGuideDialog open={guideOpen} onClose={() => setGuideOpen(false)} />
+      <ScoreBandDialog
+        open={scoreDialogOpen}
+        currentBand={band}
+        onSelectBand={(nextBand) => scoreStore.selectBand(nextBand)}
+        onSelectAll={() => scoreStore.selectAllDifficulties()}
+        onClose={() => setScoreDialogOpen(false)}
+      />
+    </PageShell>
+  );
+}
