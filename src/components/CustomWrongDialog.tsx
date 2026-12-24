@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef } from 'react';
 import type { ChangeEvent, ClipboardEvent, DragEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getTemplateMatchMeta } from '../data/templateMatchMeta';
@@ -13,7 +13,6 @@ import {
 import { matchQuestionTemplates } from '../lib/modelMatcher';
 import type { ModelMatchCandidate } from '../lib/modelMatcher';
 import { getQuestionRecognizer } from '../lib/questionRecognizer';
-import type { RecognitionResult } from '../lib/questionRecognizer';
 import {
   MAX_CUSTOM_SOURCE_LENGTH,
   MAX_CUSTOM_STEM_LENGTH,
@@ -23,11 +22,10 @@ import {
 } from '../lib/reviewFlow';
 import { screeningStore } from '../lib/screeningStore';
 import { wrongQuestionStore } from '../lib/wrongQuestionStore';
-import type { PhysicsModule } from '../types/question';
 import type { ModelMatchMethod, WrongQuestion } from '../types/wrongQuestion';
 import { Button } from './Button';
+import { createCustomWrongFormState, customWrongFormReducer } from './customWrong/formState';
 import { ImageUploadField } from './customWrong/ImageUploadField';
-import type { PendingImage } from './customWrong/ImageUploadField';
 import { TemplatePicker } from './customWrong/TemplatePicker';
 import { Modal } from './Modal';
 
@@ -81,90 +79,45 @@ export function CustomWrongDialog({
   const uploadSeqRef = useRef(0);
   const userPickedManuallyRef = useRef(false);
 
-  const [sourceLabel, setSourceLabel] = useState('');
-  const [stemText, setStemText] = useState('');
-  const [myWrongAnswer, setMyWrongAnswer] = useState('');
-  const [note, setNote] = useState('');
-  const [pendingImage, setPendingImage] = useState<PendingImage | null>(null);
-  const [retainedImageId, setRetainedImageId] = useState<string | null>(null);
-  const [imageProcessing, setImageProcessing] = useState(false);
-  const [isDragActive, setIsDragActive] = useState(false);
-  const [imageRecognition, setImageRecognition] = useState<RecognitionResult | null>(null);
-
-  const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
-  const [matchMethod, setMatchMethod] = useState<ModelMatchMethod>('manual');
-  const [selectedCandidate, setSelectedCandidate] = useState<ModelMatchCandidate | null>(null);
-  const [preservedMatchMeta, setPreservedMatchMeta] = useState<{
-    readonly confidence?: number;
-    readonly terms?: readonly string[];
-  } | null>(null);
-
-  const [moduleFilter, setModuleFilter] = useState<PhysicsModule | 'all'>('all');
-  const [manualQuery, setManualQuery] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [savedRecord, setSavedRecord] = useState<{
-    readonly id: string;
-    readonly templateId: string;
-    readonly title: string;
-  } | null>(null);
+  const [form, dispatch] = useReducer(
+    customWrongFormReducer,
+    editingRecord,
+    createCustomWrongFormState,
+  );
+  const {
+    sourceLabel,
+    stemText,
+    myWrongAnswer,
+    note,
+    pendingImage,
+    retainedImageId,
+    imageProcessing,
+    isDragActive,
+    imageRecognition,
+    selectedTemplateId,
+    matchMethod,
+    selectedCandidate,
+    preservedMatchMeta,
+    moduleFilter,
+    manualQuery,
+    saving,
+    error,
+    savedRecord,
+  } = form;
 
   useLayoutEffect(() => {
     openRef.current = open;
   }, [open]);
 
-  // 打开弹窗时初始化表单（新建清空 / 编辑回填）；递增序号使前一次未完成的异步压缩自动失效
+  // 打开弹窗或切换编辑目标时整包重置表单状态；递增序号使前一次未完成的异步压缩自动失效
   useEffect(() => {
     uploadSeqRef.current += 1;
     if (!open) {
-      setImageProcessing(false);
+      dispatch({ type: 'patch', patch: { imageProcessing: false } });
       return;
     }
-    const existing = editingRecord?.customQuestion;
-    if (editingRecord && existing) {
-      userPickedManuallyRef.current = true;
-      setSourceLabel(existing.sourceLabel);
-      setStemText(existing.stemText);
-      setMyWrongAnswer(existing.myWrongAnswer ?? '');
-      setNote(editingRecord.note);
-      setPendingImage(null);
-      setRetainedImageId(existing.imageId ?? null);
-      setImageProcessing(false);
-      setIsDragActive(false);
-      setImageRecognition(null);
-      setSelectedTemplateId(editingRecord.templateId);
-      setMatchMethod(existing.matchMethod);
-      setSelectedCandidate(null);
-      setPreservedMatchMeta({
-        confidence: existing.matchConfidence,
-        terms: existing.matchedTerms,
-      });
-      setModuleFilter('all');
-      setManualQuery('');
-      setSaving(false);
-      setError(null);
-      setSavedRecord(null);
-      return;
-    }
-    userPickedManuallyRef.current = false;
-    setSourceLabel('');
-    setStemText('');
-    setMyWrongAnswer('');
-    setNote('');
-    setPendingImage(null);
-    setRetainedImageId(null);
-    setImageProcessing(false);
-    setIsDragActive(false);
-    setImageRecognition(null);
-    setSelectedTemplateId('');
-    setMatchMethod('manual');
-    setSelectedCandidate(null);
-    setPreservedMatchMeta(null);
-    setModuleFilter('all');
-    setManualQuery('');
-    setSaving(false);
-    setError(null);
-    setSavedRecord(null);
+    userPickedManuallyRef.current = Boolean(editingRecord?.customQuestion);
+    dispatch({ type: 'reset', editingRecord });
   }, [open, editingRecord]);
 
   // 单一职责管理 ObjectURL 释放，避免 StrictMode 重复 revoke 或内存泄漏
@@ -180,7 +133,7 @@ export function CustomWrongDialog({
   // 仅在上传/更换图片时触发一次异步识别并缓存结果，打字不重复调用图片 OCR
   useEffect(() => {
     if (!open || !pendingImage) {
-      setImageRecognition(null);
+      dispatch({ type: 'patch', patch: { imageRecognition: null } });
       return;
     }
     let cancelled = false;
@@ -192,12 +145,12 @@ export function CustomWrongDialog({
       })
       .then((result) => {
         if (!cancelled) {
-          setImageRecognition(result);
+          dispatch({ type: 'patch', patch: { imageRecognition: result } });
         }
       })
       .catch(() => {
         if (!cancelled) {
-          setImageRecognition(null);
+          dispatch({ type: 'patch', patch: { imageRecognition: null } });
         }
       });
     return () => {
@@ -244,13 +197,19 @@ export function CustomWrongDialog({
     }
     const top = candidates[0];
     if (top && top.confidenceLevel === 'high') {
-      setSelectedTemplateId(top.template.id);
-      setSelectedCandidate(top);
-      setMatchMethod(suggestedMethod);
+      dispatch({
+        type: 'select_template',
+        templateId: top.template.id,
+        matchMethod: suggestedMethod,
+        candidate: top,
+      });
     } else {
-      setSelectedTemplateId('');
-      setSelectedCandidate(null);
-      setMatchMethod('manual');
+      dispatch({
+        type: 'select_template',
+        templateId: '',
+        matchMethod: 'manual',
+        candidate: null,
+      });
     }
   }, [open, candidates, suggestedMethod]);
 
@@ -302,28 +261,35 @@ export function CustomWrongDialog({
 
   async function processImageFile(file: File) {
     const seq = ++uploadSeqRef.current;
-    setError(null);
-    setImageProcessing(true);
+    dispatch({ type: 'patch', patch: { error: null, imageProcessing: true } });
     try {
       const compressed = await compressQuestionImage(file);
       if (!openRef.current || seq !== uploadSeqRef.current) {
         return;
       }
       const previewUrl = safeCreateObjectUrl(compressed.blob);
-      setPendingImage({
-        blob: compressed.blob,
-        previewUrl,
-        fileName: file.name || '错题截图',
-        sizeKb: formatKb(compressed.blob.size),
+      dispatch({
+        type: 'patch',
+        patch: {
+          pendingImage: {
+            blob: compressed.blob,
+            previewUrl,
+            fileName: file.name || '错题截图',
+            sizeKb: formatKb(compressed.blob.size),
+          },
+        },
       });
     } catch (err) {
       if (!openRef.current || seq !== uploadSeqRef.current) {
         return;
       }
-      setError(err instanceof Error ? err.message : '图片处理失败，请重试。');
+      dispatch({
+        type: 'patch',
+        patch: { error: err instanceof Error ? err.message : '图片处理失败，请重试。' },
+      });
     } finally {
       if (seq === uploadSeqRef.current) {
-        setImageProcessing(false);
+        dispatch({ type: 'patch', patch: { imageProcessing: false } });
       }
     }
   }
@@ -356,19 +322,19 @@ export function CustomWrongDialog({
   function handleDragOver(event: DragEvent<HTMLElement>) {
     event.preventDefault();
     if (!isDragActive) {
-      setIsDragActive(true);
+      dispatch({ type: 'patch', patch: { isDragActive: true } });
     }
   }
 
   function handleDragLeave(event: DragEvent<HTMLElement>) {
     if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-      setIsDragActive(false);
+      dispatch({ type: 'patch', patch: { isDragActive: false } });
     }
   }
 
   function handleDrop(event: DragEvent<HTMLElement>) {
     event.preventDefault();
-    setIsDragActive(false);
+    dispatch({ type: 'patch', patch: { isDragActive: false } });
     const file = event.dataTransfer?.files?.[0];
     if (file) {
       void processImageFile(file);
@@ -377,28 +343,32 @@ export function CustomWrongDialog({
 
   function removeImage() {
     uploadSeqRef.current += 1;
-    setImageProcessing(false);
-    setPendingImage(null);
-    setRetainedImageId(null);
+    dispatch({ type: 'remove_image' });
   }
 
   function pickCandidate(candidate: ModelMatchCandidate) {
-    setSelectedTemplateId(candidate.template.id);
-    setSelectedCandidate(candidate);
-    setPreservedMatchMeta(null);
-    setMatchMethod(suggestedMethod);
     userPickedManuallyRef.current = true;
-    setError(null);
+    dispatch({
+      type: 'select_template',
+      templateId: candidate.template.id,
+      matchMethod: suggestedMethod,
+      candidate,
+      clearPreserved: true,
+      clearError: true,
+    });
   }
 
   function pickManualTemplate(templateId: string) {
-    setSelectedTemplateId(templateId);
     const matchingCandidate = candidates.find((item) => item.template.id === templateId) ?? null;
-    setSelectedCandidate(matchingCandidate);
-    setPreservedMatchMeta(null);
-    setMatchMethod('manual');
     userPickedManuallyRef.current = true;
-    setError(null);
+    dispatch({
+      type: 'select_template',
+      templateId,
+      matchMethod: 'manual',
+      candidate: matchingCandidate,
+      clearPreserved: true,
+      clearError: true,
+    });
   }
 
   async function handleSave() {
@@ -407,11 +377,17 @@ export function CustomWrongDialog({
     }
     const hasAnyImage = Boolean(pendingImage || retainedImageId);
     if (!stemText.trim() && !hasAnyImage) {
-      setError('请至少填写原题题干/关键词，或上传一张错题图片。');
+      dispatch({
+        type: 'patch',
+        patch: { error: '请至少填写原题题干/关键词，或上传一张错题图片。' },
+      });
       return;
     }
     if (!selectedTemplate) {
-      setError('请选择一个归类题模型，系统将按该模型生成同型变式复训。');
+      dispatch({
+        type: 'patch',
+        patch: { error: '请选择一个归类题模型，系统将按该模型生成同型变式复训。' },
+      });
       return;
     }
 
@@ -446,12 +422,11 @@ export function CustomWrongDialog({
       selectedTemplate,
     );
     if (problems.length > 0) {
-      setError(problems[0]);
+      dispatch({ type: 'patch', patch: { error: problems[0] } });
       return;
     }
 
-    setSaving(true);
-    setError(null);
+    dispatch({ type: 'patch', patch: { saving: true, error: null } });
     let savedImageId: string | undefined;
     try {
       if (pendingImage) {
@@ -480,7 +455,7 @@ export function CustomWrongDialog({
           if (savedImageId) {
             await deleteCustomImage(savedImageId);
           }
-          setError(result.message ?? '保存修改失败，请重试。');
+          dispatch({ type: 'patch', patch: { error: result.message ?? '保存修改失败，请重试。' } });
           return;
         }
         if (templateChanged) {
@@ -509,23 +484,31 @@ export function CustomWrongDialog({
         if (savedImageId) {
           await deleteCustomImage(savedImageId);
         }
-        setError(result.message ?? '保存失败，请重试。');
+        dispatch({ type: 'patch', patch: { error: result.message ?? '保存失败，请重试。' } });
         return;
       }
       screeningStore.unmarkPassed(selectedTemplate.id);
-      setSavedRecord({
-        id: result.record.id,
-        templateId: selectedTemplate.id,
-        title: selectedTemplate.title,
+      dispatch({
+        type: 'patch',
+        patch: {
+          savedRecord: {
+            id: result.record.id,
+            templateId: selectedTemplate.id,
+            title: selectedTemplate.title,
+          },
+        },
       });
       onSaved?.(result.record.id, selectedTemplate.id, { edited: false, templateChanged: false });
     } catch (err) {
       if (savedImageId) {
         await deleteCustomImage(savedImageId);
       }
-      setError(err instanceof Error ? err.message : '保存错题失败，请重试。');
+      dispatch({
+        type: 'patch',
+        patch: { error: err instanceof Error ? err.message : '保存错题失败，请重试。' },
+      });
     } finally {
-      setSaving(false);
+      dispatch({ type: 'patch', patch: { saving: false } });
     }
   }
 
@@ -575,7 +558,9 @@ export function CustomWrongDialog({
                 type="text"
                 value={sourceLabel}
                 maxLength={MAX_CUSTOM_SOURCE_LENGTH}
-                onChange={(event) => setSourceLabel(event.target.value)}
+                onChange={(event) =>
+                  dispatch({ type: 'patch', patch: { sourceLabel: event.target.value } })
+                }
                 placeholder="例如：海淀一模 T7、期中卷第 5 题、五三 P42"
                 className="mt-1 w-full border border-ink/25 bg-paper px-3 py-2 text-[15px] text-ink placeholder:text-ink/35"
               />
@@ -590,10 +575,12 @@ export function CustomWrongDialog({
                 value={stemText}
                 maxLength={MAX_CUSTOM_STEM_LENGTH}
                 rows={3}
-                onChange={(event) => {
-                  setStemText(event.target.value);
-                  setError(null);
-                }}
+                onChange={(event) =>
+                  dispatch({
+                    type: 'patch',
+                    patch: { stemText: event.target.value, error: null },
+                  })
+                }
                 placeholder="粘贴原题题干，或输入 2—3 个关键特征词（如「汽车刹车 匀减速」「碰撞 粘在一起」「有界磁场 偏转角」），系统会实时推荐对应题型"
                 className="mt-1 w-full border border-ink/25 bg-paper px-3 py-2 text-[15px] leading-6 text-ink placeholder:text-ink/35"
               />
@@ -625,7 +612,9 @@ export function CustomWrongDialog({
                   type="text"
                   value={myWrongAnswer}
                   maxLength={MAX_CUSTOM_WRONG_ANSWER_LENGTH}
-                  onChange={(event) => setMyWrongAnswer(event.target.value)}
+                  onChange={(event) =>
+                    dispatch({ type: 'patch', patch: { myWrongAnswer: event.target.value } })
+                  }
                   placeholder="例如：误选 B / 漏了负号"
                   className="mt-1 w-full border border-ink/25 bg-paper px-3 py-2 text-[14px] text-ink placeholder:text-ink/35"
                 />
@@ -639,7 +628,9 @@ export function CustomWrongDialog({
                   type="text"
                   value={note}
                   maxLength={MAX_NOTE_LENGTH}
-                  onChange={(event) => setNote(event.target.value)}
+                  onChange={(event) =>
+                    dispatch({ type: 'patch', patch: { note: event.target.value } })
+                  }
                   placeholder="例如：先算停车时间再代位移"
                   className="mt-1 w-full border border-ink/25 bg-paper px-3 py-2 text-[14px] text-ink placeholder:text-ink/35"
                 />
@@ -678,8 +669,12 @@ export function CustomWrongDialog({
               selectedTemplateId={selectedTemplateId}
               moduleFilter={moduleFilter}
               manualQuery={manualQuery}
-              setModuleFilter={setModuleFilter}
-              setManualQuery={setManualQuery}
+              setModuleFilter={(next) =>
+                dispatch({ type: 'patch', patch: { moduleFilter: next } })
+              }
+              setManualQuery={(next) =>
+                dispatch({ type: 'patch', patch: { manualQuery: next } })
+              }
               pickCandidate={pickCandidate}
               pickManualTemplate={pickManualTemplate}
             />
