@@ -1,83 +1,76 @@
 import { findQuestionById } from '../../data/questions';
-import { VARIANT_TEMPLATE_IDS } from '../../types/variant';
 import type { VariantSnapshot, VariantTemplateId } from '../../types/variant';
 import { assertValidSeed, variantSignature } from './primitives';
-import { generateT01Variant } from './t01';
-import { generateT02Variant } from './t02';
-import { generateT03Variant } from './t03';
-import { generateT04Variant } from './t04';
-import { generateT05Variant } from './t05';
-import { generateT06Variant } from './t06';
-import { generateT07Variant } from './t07';
-import { generateT08Variant } from './t08';
-import { generateT09Variant } from './t09';
-import { generateT10Variant } from './t10';
-import { generateT11Variant } from './t11';
-import { generateT12Variant } from './t12';
-import { generateT13Variant } from './t13';
-import { generateT14Variant } from './t14';
-import { generateT15Variant } from './t15';
-import { generateT16Variant } from './t16';
-import { generateT17Variant } from './t17';
-import { generateT18Variant } from './t18';
-import { generateT19Variant } from './t19';
-import { generateT20Variant } from './t20';
-import { generateT21Variant } from './t21';
-import { generateT22Variant } from './t22';
-import { generateT23Variant } from './t23';
-import { generateT24Variant } from './t24';
-import { generateT25Variant } from './t25';
-import { generateT26Variant } from './t26';
-import { generateT27Variant } from './t27';
-import { generateT28Variant } from './t28';
-import { generateT29Variant } from './t29';
-import { generateT30Variant } from './t30';
 
 export { applyVariant, isVariantSnapshot } from './apply';
 export { validateVariant } from './validate';
 export { VARIANT_TEMPLATE_IDS } from '../../types/variant';
 export type { VariantSnapshot, VariantTemplateId } from '../../types/variant';
 
-const GENERATORS: Record<VariantTemplateId, (seed: number, now: Date) => VariantSnapshot> = {
-  T01: generateT01Variant,
-  T02: generateT02Variant,
-  T03: generateT03Variant,
-  T04: generateT04Variant,
-  T05: generateT05Variant,
-  T06: generateT06Variant,
-  T07: generateT07Variant,
-  T08: generateT08Variant,
-  T09: generateT09Variant,
-  T10: generateT10Variant,
-  T11: generateT11Variant,
-  T12: generateT12Variant,
-  T13: generateT13Variant,
-  T14: generateT14Variant,
-  T15: generateT15Variant,
-  T16: generateT16Variant,
-  T17: generateT17Variant,
-  T18: generateT18Variant,
-  T19: generateT19Variant,
-  T20: generateT20Variant,
-  T21: generateT21Variant,
-  T22: generateT22Variant,
-  T23: generateT23Variant,
-  T24: generateT24Variant,
-  T25: generateT25Variant,
-  T26: generateT26Variant,
-  T27: generateT27Variant,
-  T28: generateT28Variant,
-  T29: generateT29Variant,
-  T30: generateT30Variant,
-};
+export type VariantGenerator = (seed: number, now: Date) => VariantSnapshot;
+type VariantModule = Record<string, unknown>;
 
-export function isVariantTemplateId(templateId: string): templateId is VariantTemplateId {
-  return (VARIANT_TEMPLATE_IDS as readonly string[]).includes(templateId);
+const TEMPLATE_FILE_PATTERN = /^\.\/t(\d+)\.ts$/;
+
+/**
+ * 自动发现同目录下所有 tNN.ts 变式模板模块（自动排除 *.test.ts）：
+ * 新增题模型变式（如 t31.ts 导出 generateT31Variant）后无需手动改动本文件。
+ * 保持同步 generateVariant API 零破坏；后续扩容至 100+ 模型时只需切换为非 eager glob 按需拆包。
+ */
+const discoveredModules = import.meta.glob<VariantModule>(['./t*.ts', '!./*.test.ts'], {
+  eager: true,
+});
+
+function extractGenerator(templateId: string, mod: VariantModule): VariantGenerator {
+  const expectedExport = `generate${templateId}Variant`;
+  const candidate = mod[expectedExport];
+  if (typeof candidate !== 'function') {
+    throw new Error(`变式模板模块 ${templateId} 缺少导出函数 ${expectedExport}。`);
+  }
+  return candidate as VariantGenerator;
 }
 
-/** 已接入变式引擎的题目清单，界面与测试都以它为准。 */
+export function buildGeneratorRegistry(
+  modules: Readonly<Record<string, VariantModule>>,
+): {
+  readonly generators: Readonly<Record<string, VariantGenerator>>;
+  readonly ids: readonly VariantTemplateId[];
+} {
+  const entries: Array<{ readonly num: number; readonly id: string; readonly fn: VariantGenerator }> =
+    [];
+  for (const [path, mod] of Object.entries(modules)) {
+    const match = TEMPLATE_FILE_PATTERN.exec(path);
+    if (!match) {
+      continue;
+    }
+    const id = `T${match[1]}`;
+    entries.push({
+      num: Number.parseInt(match[1], 10),
+      id,
+      fn: extractGenerator(id, mod),
+    });
+  }
+  entries.sort((a, b) => a.num - b.num);
+  const generators: Record<string, VariantGenerator> = {};
+  for (const entry of entries) {
+    generators[entry.id] = entry.fn;
+  }
+  return {
+    generators,
+    ids: entries.map((entry) => entry.id as VariantTemplateId),
+  };
+}
+
+const { generators: GENERATORS, ids: DISCOVERED_TEMPLATE_IDS } =
+  buildGeneratorRegistry(discoveredModules);
+
+export function isVariantTemplateId(templateId: string): templateId is VariantTemplateId {
+  return Object.prototype.hasOwnProperty.call(GENERATORS, templateId);
+}
+
+/** 已自动发现并接入变式引擎的题目清单，界面与测试都以它为准。 */
 export function supportedTemplateIds(): VariantTemplateId[] {
-  return [...VARIANT_TEMPLATE_IDS];
+  return [...DISCOVERED_TEMPLATE_IDS];
 }
 
 export interface GenerateVariantOptions {
@@ -108,7 +101,7 @@ export function generateVariant(
     throw new Error(
       known
         ? `题目 ${templateId} 尚未接入变式引擎，本轮按原题作答。`
-        : `题目 ${templateId} 不在变式题清单（${VARIANT_TEMPLATE_IDS.join('、')}）中。`,
+        : `题目 ${templateId} 不在变式题清单（${DISCOVERED_TEMPLATE_IDS.join('、')}）中。`,
     );
   }
   assertValidSeed(seed);

@@ -5,6 +5,7 @@ import type { VariantSnapshot } from '../../types/variant';
 import {
   VARIANT_TEMPLATE_IDS,
   applyVariant,
+  buildGeneratorRegistry,
   generateVariant,
   isVariantTemplateId,
   supportedTemplateIds,
@@ -33,6 +34,24 @@ describe('generateVariant 入口', () => {
     expect(supportedTemplateIds()).toEqual([...VARIANT_TEMPLATE_IDS]);
     expect(isVariantTemplateId('T24')).toBe(true);
     expect(isVariantTemplateId('T99')).toBe(false);
+  });
+
+  it('buildGeneratorRegistry 自动发现按数字序排列并校验导出名', () => {
+    const stub = (seed: number, now: Date) => generateVariant('T01', seed, now);
+    const registry = buildGeneratorRegistry({
+      './t100.ts': { generateT100Variant: stub },
+      './t02.ts': { generateT02Variant: stub },
+      './t10.ts': { generateT10Variant: stub },
+      './primitives.ts': { ignored: stub },
+    });
+    expect(registry.ids).toEqual(['T02', 'T10', 'T100']);
+    expect(Object.keys(registry.generators)).toEqual(['T02', 'T10', 'T100']);
+
+    expect(() =>
+      buildGeneratorRegistry({
+        './t31.ts': { wrongExport: stub },
+      }),
+    ).toThrow(/generateT31Variant/);
   });
 
   it('每个入口生成的快照都通过校验', () => {
