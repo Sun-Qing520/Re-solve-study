@@ -4,6 +4,16 @@
 
 ---
 
+## [v0.7.3] - 2026-12-24
+
+### 架构重构与测试加固
+- **合并重复布局并升级为嵌套 `<Outlet>` 路由（`AppLayouts.tsx` + `App.tsx`）**：抽取共享 `PageShell`、`FocusLayout`（摸底/练习/打印专注壳）与 `MainLayout`（主工作台壳），取代手写路径判断 `isFocusRoute` 及重复路由定义；统一本地存储声明文案，桌面端不再在侧栏与页脚重复展示。
+- **配置 `*.test.tsx` 独立 `jsdom` 测试项目并补齐核心弹窗组件测试（`vite.config.ts`）**：按 Vitest 5 `projects` 拆分 `node`（纯逻辑）与 `dom`（组件，自动注入 `setupDom.ts`）双环境；补齐 `CustomWrongDialog.test.tsx`、`RecordWrongDialog.test.tsx` 与 `BackupDialog.test.tsx` 组件交互测试，全面覆盖错题录入/编辑状态重置、防重复误报及 JSON 备份合并/覆盖与孤儿图片回收（60 个测试文件 / 664 项测试全部通过）。
+- **变式模板注册升级为 `import.meta.glob` 自动发现（`src/lib/variants/index.ts`）**：通过 `import.meta.glob(['./t*.ts', '!./*.test.ts'], { eager: true })` 自动收集并按数字序号注册全部 `t01`—`t30` 生成器，新增题模型变式无需手动改动入口映射表，并补充导出名校验与排序单元测试。
+- **状态常量与表单状态收口**：错题本侧栏与学习记录页统一复用 `WRONG_QUESTION_STATUSES`；`CustomWrongDialog` 表单状态收敛至纯 reducer（`customWrong/formState.ts`），打开/切换编辑态由单一 `reset` 动作保证全字段清零。
+
+---
+
 ## [v0.7.2] - 2026-12-18
 
 ### 新增功能与体验完善
